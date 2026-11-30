@@ -157,6 +157,35 @@ export class AttachmentStore {
     return path.join(this.sessionDir(sessionId), `${id}.json`);
   }
 
+  /** Total bytes of valid attachment sidecars in one session. */
+  usage(sessionId: string): number {
+    const dir = this.sessionDir(sessionId);
+    let total = 0;
+    let names: string[];
+    try {
+      names = fs.readdirSync(dir);
+    } catch {
+      return 0;
+    }
+    for (const name of names) {
+      if (!name.endsWith('.json')) continue;
+      try {
+        const meta = JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8')) as StoredAttachment;
+        if (
+          meta &&
+          typeof meta.size === 'number' &&
+          Number.isFinite(meta.size) &&
+          meta.size >= 0
+        ) {
+          total += meta.size;
+        }
+      } catch {
+        // A damaged sidecar is ignored for accounting; it is already unreadable.
+      }
+    }
+    return total;
+  }
+
   save(sessionId: string, input: AttachmentInput): AttachmentRef {
     const dir = this.sessionDir(sessionId);
     const name = cleanName(input.name);
@@ -165,6 +194,12 @@ export class AttachmentStore {
     if (buffer.length === 0) throw new HttpError(400, '附件不能为空');
     if (buffer.length > config.maxAttachmentBytes) {
       throw new HttpError(413, `单个附件不能超过 ${formatMb(config.maxAttachmentBytes)}`);
+    }
+    if (this.usage(sessionId) + buffer.length > config.maxSessionAttachmentBytes) {
+      throw new HttpError(
+        413,
+        `本会话附件总大小不能超过 ${formatMb(config.maxSessionAttachmentBytes)}`,
+      );
     }
 
     const id = randomId();

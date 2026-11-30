@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.15.0 — 2026-11-30
+
+- Streaming token deltas are now coalesced before persistence: `DeltaBatcher` merges text/thinking by `messageId + kind` on a 120 ms window (or 4 KB), flushes before every final `assistant.message`, turn result, stop and error, and keeps the existing event format. `STREAM_DELTA_FLUSH_MS` tunes the window. Existing transcripts can be compacted offline with `npm run compact-transcripts` (dry-run by default, backup before rewrite); a dry run over the current 262 MB of large transcripts reports 78.8 MB remaining, dropping 1,366,695 deltas while keeping 113 deltas from interrupted turns.
+- Added file checkpoint rewind. New sessions start with `enableFileCheckpointing` (default on, `FILE_CHECKPOINTING=0` disables). User messages offer “Rewind code to here”: the UI first runs a dry-run to show files/insertions/deletions, then applies `Query.rewindFiles()` after confirmation. The API is `POST /api/sessions/:id/rewind` with `{ userMessageId, dryRun }`; running sessions are rejected and old sessions without checkpoints return a clear error. A real-model E2E writes A, writes B, previews without changing the file, then restores A.
+- The chat model is now incremental. `ChatAccumulator` applies events one at a time, updates only the target assistant message for deltas, and shares its implementation with the batch `buildChatItems(events)` helper. History loads replay the accumulator once; live deltas no longer trigger a full two-pass rebuild of every message. A parity test compares incremental and batch results after every event.
+- Added per-session storage quotas: `MAX_SESSION_ATTACHMENT_MB` and `MAX_SESSION_TOOL_IMAGE_MB` (default 256 MB each). Attachment uploads over quota return 413; tool images over quota are skipped without failing the tool result. Existing files remain readable.
+- Split `Chat.vue` further: `ChatSettingsPopover.vue` now owns the model/permission/extensions/status tabs, MCP actions, context usage, fork and stop controls; `ChatHeader.vue` owns the title/path/status/model/context/side-question/settings bar. Chat.vue dropped from roughly 2,425 to 2,192 lines.
+- Added unit coverage for delta batching, transcript compaction, chat-model parity, and storage quotas (16 tests total), plus real-model smoke coverage for checkpoint rewind. README, `.env.example`, architecture/implementation docs and the roadmap were updated.
+
 ## 0.14.1 — 2026-11-30
 
 - Added VSCode-style conversation forks. A user message offers “Fork conversation from here”, and session settings offer a full “Fork conversation”. The server calls the Agent SDK’s `forkSession()` to create a new Claude branch with remapped UUIDs, copies the visible Web history (token deltas excluded, original timestamps kept), referenced attachments and tool-result images, and points the new Web session at the forked Claude session. Forking a running session is rejected; file-history/checkpoint rewind remains a separate roadmap item.

@@ -8,6 +8,7 @@ import type {
   PermissionDecision,
   PermissionMode,
   ProjectSummary,
+  RewindFilesResult,
   SecurityView,
   SessionRuntimeState,
   SessionSummary,
@@ -204,6 +205,11 @@ export const api = {
     request<SessionRuntimeState>(`/api/sessions/${encodeURIComponent(id)}/fork`, {
       method: 'POST',
       body: JSON.stringify(upToMessageId ? { upToMessageId } : {}),
+    }),
+  rewindSession: (id: string, userMessageId: string, dryRun = false) =>
+    request<RewindFilesResult>(`/api/sessions/${encodeURIComponent(id)}/rewind`, {
+      method: 'POST',
+      body: JSON.stringify({ userMessageId, dryRun }),
     }),
   events: (
     id: string,

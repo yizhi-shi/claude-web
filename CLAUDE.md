@@ -22,6 +22,7 @@ npm start                   # 跑已构建的 dist/server（需要 web/dist 已�
 npm run set-password -- <用户名> <新密码>
 npm run upstream            # 打印本机 CLI / SDK / VSCode 插件版本
 npm run check-secrets       # 扫描当前树里的已知 secret 模式
+npm run compact-transcripts -- --min-mb 5   # dry-run 评估旧 transcript；--apply 前先停服并自动备份
 npm run package:release     # 构建并打包签名 release（默认自带生产依赖）
 ./install.sh --release      # 安装预构建 release（不执行 npm/build）
 node scripts/update/claude-web-update.mjs status   # 独立更新器状态
@@ -79,7 +80,7 @@ data/
 ```
 
 - 浏览器是视图，不是任务宿主：WebSocket 断开不得停止 `ClaudeRuntime`。
-- transcript 只追加；不要为了重连或压缩删除历史。页面重连必须恢复状态、待审批、待回答、待确认计划、活动工具、后台任务和最近事件。
+- transcript 运行期只追加；不要为了重连删除历史。离线 `npm run compact-transcripts` 可在停服并自动备份后删除已被 final `assistant.message` 取代的 token delta，不删除可渲染历史。页面重连必须恢复状态、待审批、待回答、待确认计划、活动工具、后台任务和最近事件。
 - 所有工作区 cwd 必须 realpath 后落在 `ALLOWED_ROOTS`（或 `data/workspaces.json` 的额外目录）内。
 - `data/` 是运行时状态，已 gitignore；不要提交 auth、transcript、附件、语音 Key 或 `.env`。
 - 对外 API 不回显完整密钥、MCP config/env/HTTP headers/命令路径；MCP 只暴露白名单状态。

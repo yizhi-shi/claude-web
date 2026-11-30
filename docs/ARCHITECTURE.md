@@ -48,6 +48,8 @@ data/
 | `server/src/runtime.ts` | 一个会话一个运行时：流式输入、消息归一化、`canUseTool`、任务/工具状态、空闲休眠 |
 | `server/src/manager.ts` | 运行时生命周期、会话导入、列表、状态合并、并发创建去重、旁问紧凑上下文 |
 | `server/src/transcript.ts` | UI 事件持久化与窗口读取（`after` / `before` / `tail` / `compact`） |
+| `server/src/deltaBatcher.ts` | 合并同消息 token 增量（默认 120ms / 4KB），final 消息前强制 flush |
+| `server/src/transcriptCompaction.ts` | 离线压缩：删除已被 final `assistant.message` 取代的 delta，保留中断回合增量 |
 | `server/src/attachments.ts` | 附件落盘/元数据、大小与类型校验、图片 base64 / 文本内联解析 |
 | `server/src/sideQuestion.ts` | 旁问：紧凑上下文、禁工具、不 resume、不落盘的一次性查询 |
 | `server/src/importHistory.ts` | Claude 原始 transcript → Web UI 事件；按 messageId 合并 chunk |
@@ -59,7 +61,9 @@ data/
 | `server/src/voice.ts` | 语音渠道注册、整段转写、实时渠道配置与可用性 |
 | `server/src/voiceLive.ts` | Gemini Live、OpenAI Realtime/分段、火山引擎流式会话 |
 | `server/src/runtime.ts` 的扩展方法 | `mcpServerStatus` / `supportedAgents` 安全映射；当前会话 MCP 启停/重连 |
-| `web/src/views/Chat.vue` | 事件合并、流式渲染、审批面板、命令/文件/附件/旁问/语音输入、Web 原生系统命令与会话设置 |
+| `web/src/views/Chat.vue` | 聊天编排：WebSocket/历史/输入/审批/旁问/语音接线 |
+| `web/src/chatModel.ts` | `ChatAccumulator` 增量模型；批量历史与实时事件共用 |
+| `web/src/components/ChatHeader.vue` / `ChatSettingsPopover.vue` | 从 Chat.vue 拆出的标题栏与会话设置面板 |
 
 ## 会话生命周期
 
@@ -73,7 +77,11 @@ data/
 
 ## Fork 会话
 
-`POST /api/sessions/:id/fork` 调用 Agent SDK 顶层 `forkSession(sessionId, { dir, upToMessageId, title })`。SDK 新建 Claude session 文件并重映射消息 UUID；服务端把源会话的可见历史（跳过 `assistant.delta`，保留原时间戳）、被引用的附件与工具图片复制到新 Web 会话，并把新 meta 的 `claudeSessionId` 指向分支。`upToMessageId` 来自用户消息事件 id；发给 SDK 的消息使用同一 UUID，因此可以直接作为分支点。运行中的会话拒绝 Fork，避免复制半写回合。Fork 不复制 file-history/checkpoint，代码回退能力仍独立规划。
+`POST /api/sessions/:id/fork` 调用 Agent SDK 顶层 `forkSession(sessionId, { dir, upToMessageId, title })`。SDK 新建 Claude session 文件并重映射消息 UUID；服务端把源会话的可见历史（跳过 `assistant.delta`，保留原时间戳）、被引用的附件与工具图片复制到新 Web 会话，并把新 meta 的 `claudeSessionId` 指向分支。`upToMessageId` 来自用户消息事件 id；发给 SDK 的消息使用同一 UUID，因此可以直接作为分支点。运行中的会话拒绝 Fork，避免复制半写回合。Fork 不复制 file-history/checkpoint。
+
+## 检查点与回退
+
+新会话默认以 `enableFileCheckpointing: true` 启动（`FILE_CHECKPOINTING=0` 可关），CLI 在修改文件前留下备份。`POST /api/sessions/:id/rewind` 接收 `{ userMessageId, dryRun }`，由 `SessionManager.rewind()` 校验消息与运行状态后调用 `Query.rewindFiles()`；UI 先 dry-run 展示文件数/增删行，确认后再应用。回退会直接修改工作区文件，仅对有检查点的用户会话有效。
 
 ## 事件模型
 
@@ -82,7 +90,7 @@ UI 只消费稳定事件，不直接解析 SDK 原始消息：
 - `session.init` / `session.status` / `session.meta`
 - `user.message`（`queued` 表示发送时回合仍在运行；发给 SDK 的消息使用同一 UUID）
 - `user.message.delivered` / `user.message.failed` / `user.message.retrying`（CLI 回显 UUID 即确认；用户停止写失败；服务重启自动重发关服时未确认的追加消息）
-- `assistant.delta`（文本/思考增量） / `assistant.message`（final blocks）
+- `assistant.delta`（文本/思考增量；服务端按 120ms/4KB 合并后写盘） / `assistant.message`（final blocks）
 - `tool.result`
 - `permission.request` / `permission.resolved`
 - `question.request` / `question.resolved`（AskUserQuestion；答案走 `updatedInput.answers`）

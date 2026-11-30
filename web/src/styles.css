@@ -2117,11 +2117,24 @@ pre {
   color: var(--danger);
 }
 
-.user-fork-btn {
+.user-msg-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+
+.msg-user:hover .user-msg-actions,
+.user-msg-actions:focus-within {
+  opacity: 1;
+}
+
+.user-action-btn {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  margin-top: 4px;
   padding: 2px 5px;
   border: 0;
   border-radius: 6px;
@@ -2130,29 +2143,20 @@ pre {
   font-size: 11px;
   line-height: 1.4;
   cursor: pointer;
-  opacity: 0;
-  transition: opacity 0.12s ease, color 0.12s ease;
+  transition: color 0.12s ease;
 }
 
-.msg-user:hover .user-fork-btn,
-.user-fork-btn:focus-visible {
-  opacity: 1;
-}
-
-.user-fork-btn:hover:not(:disabled) {
+.user-action-btn:hover:not(:disabled) {
   color: var(--text);
 }
 
-.user-fork-btn:disabled {
+.user-action-btn:disabled {
   cursor: default;
-}
-
-.msg-user:hover .user-fork-btn:disabled {
   opacity: 0.55;
 }
 
 @media (hover: none) {
-  .user-fork-btn {
+  .user-msg-actions {
     opacity: 1;
   }
 }

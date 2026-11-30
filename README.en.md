@@ -33,6 +33,7 @@ It is not a browser terminal or a full IDE. The goal is to make Claude Code sess
 - Multiple workspaces, plus scanning and resuming existing Claude Code / VS Code sessions on the same machine.
 - History is paginated by renderable events; scrolling to the top loads earlier messages.
 - Fork a conversation from any user message or from the end; the new session copies visible history, attachments and tool images while the original stays untouched.
+- Rewind workspace files to any user message: a dry-run preview shows files/insertions/deletions before applying; requires `FILE_CHECKPOINTING=1`.
 
 **Chat and tools**
 
@@ -207,6 +208,10 @@ Acceptance: health returns ok, the service is active, port 8010 is listening, an
 | `MAX_ATTACHMENTS` | `5` | Maximum attachments per message |
 | `MAX_ATTACHMENT_MB` | `10` | Maximum size per attachment in MB; base64 adds roughly 1/3 |
 | `MAX_TOTAL_ATTACHMENT_MB` | `20` | Total attachment size per message |
+| `MAX_SESSION_ATTACHMENT_MB` | `256` | Per-session attachment quota, including history |
+| `MAX_SESSION_TOOL_IMAGE_MB` | `256` | Per-session tool-image quota; new images are skipped past it |
+| `STREAM_DELTA_FLUSH_MS` | `120` | Streaming delta coalescing window; larger means fewer writes and coarser UI updates |
+| `FILE_CHECKPOINTING` | `true` | Enable file checkpoints for “Rewind code to here”; uses extra backup space |
 | `ALLOWED_ROOTS` | User home | Roots allowed as workspaces, comma-separated |
 | `DEFAULT_WORKSPACE` | First allowed root | Default directory for new sessions (must be allowed) |
 | `DEFAULT_PERMISSION_MODE` | `default` | Default permission mode for new sessions; personal trusted machines may use `bypassPermissions` |

@@ -67,38 +67,75 @@ function mergeBlocks(target: ContentBlock[], incoming: ContentBlock[]): void {
   }
 }
 
-export function buildChatItems(events: UiEvent[]): ChatItem[] {
-  const items: ChatItem[] = [];
-  const assistantByKey = new Map<string, AssistantItem>();
-  const userById = new Map<string, UserItem>();
-  const toolResults = new Map<string, ToolResultInfo>();
-  const seen = new Set<string>();
-  let settledAt = 0;
+function isVisible(item: ChatItem): boolean {
+  if (item.kind !== 'assistant') return true;
+  const hasText = item.streamingText.trim() || item.blocks.some((block) => (block.text ?? '').trim());
+  const hasThinking =
+    item.streamingThinking.trim() || item.blocks.some((block) => (block.thinking ?? '').trim());
+  const hasTools = item.blocks.some((block) => block.type === 'tool_use');
+  return !!(hasText || hasThinking || hasTools);
+}
 
-  for (const event of events) {
+/**
+ * Incremental conversation model. The batch builder and the live chat share
+ * this class, so loading history and appending a delta cannot drift apart.
+ * `items` keeps even empty assistant placeholders; `visibleItems()` filters
+ * them once, which is much cheaper than rebuilding every message per token.
+ */
+export class ChatAccumulator {
+  readonly items: ChatItem[] = [];
+  private assistantByKey = new Map<string, AssistantItem>();
+  private userById = new Map<string, UserItem>();
+  private readonly toolResults = new Map<string, ToolResultInfo>();
+  private seen = new Set<string>();
+  private settledAt = 0;
+
+  reset(): void {
+    this.items.length = 0;
+    this.assistantByKey.clear();
+    this.userById.clear();
+    this.toolResults.clear();
+    this.seen.clear();
+    this.settledAt = 0;
+  }
+
+  apply(event: UiEvent): void {
     if (event.type === 'tool.result') {
-      toolResults.set(event.toolUseId, {
+      this.toolResults.set(event.toolUseId, {
         content: event.content,
         isError: event.isError,
         images: event.images,
       });
+      return;
     }
-    if (event.type === 'turn.result') {
-      settledAt = Math.max(settledAt, event.ts);
-    }
-    if (
-      event.type === 'session.status' &&
-      (event.status === 'idle' || event.status === 'stopped' || event.status === 'error')
-    ) {
-      settledAt = Math.max(settledAt, event.ts);
-    }
-  }
 
-  for (const event of events) {
+    if (event.type === 'turn.result') {
+      this.settledAt = Math.max(this.settledAt, event.ts);
+      this.items.push({
+        kind: 'turn',
+        key: `t:${event.seq}`,
+        ts: event.ts,
+        isError: event.isError,
+        durationMs: event.durationMs,
+        costUsd: event.costUsd,
+        text: event.text,
+      });
+      this.settle();
+      return;
+    }
+
+    if (event.type === 'session.status') {
+      if (event.status === 'idle' || event.status === 'stopped' || event.status === 'error') {
+        this.settledAt = Math.max(this.settledAt, event.ts);
+        this.settle();
+      }
+      return;
+    }
+
     if (event.type === 'user.message') {
       const key = `u:${event.id}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
+      if (this.seen.has(key)) return;
+      this.seen.add(key);
       const item: UserItem = {
         kind: 'user',
         key,
@@ -108,46 +145,46 @@ export function buildChatItems(events: UiEvent[]): ChatItem[] {
         queued: event.queued,
         ts: event.ts,
       };
-      userById.set(event.id, item);
-      items.push(item);
-      continue;
+      this.userById.set(event.id, item);
+      this.items.push(item);
+      return;
     }
 
     if (event.type === 'user.message.retrying') {
-      const item = userById.get(event.id);
+      const item = this.userById.get(event.id);
       if (item) {
         item.queued = true;
         item.retrying = true;
         item.failed = false;
         item.failureReason = undefined;
       }
-      continue;
+      return;
     }
 
     if (event.type === 'user.message.delivered') {
-      const item = userById.get(event.id);
+      const item = this.userById.get(event.id);
       if (item) {
         item.queued = false;
         item.retrying = false;
       }
-      continue;
+      return;
     }
 
     if (event.type === 'user.message.failed') {
-      const item = userById.get(event.id);
+      const item = this.userById.get(event.id);
       if (item) {
         item.queued = false;
         item.retrying = false;
         item.failed = true;
         item.failureReason = event.reason;
       }
-      continue;
+      return;
     }
 
     if (event.type === 'assistant.message') {
-      if (event.parentToolUseId) continue;
+      if (event.parentToolUseId) return;
       const key = `a:${event.messageId}`;
-      let item = assistantByKey.get(key);
+      let item = this.assistantByKey.get(key);
       if (!item) {
         item = {
           kind: 'assistant',
@@ -160,10 +197,10 @@ export function buildChatItems(events: UiEvent[]): ChatItem[] {
           final: false,
           ts: event.ts,
           model: event.model,
-          toolResults,
+          toolResults: this.toolResults,
         };
-        assistantByKey.set(key, item);
-        items.push(item);
+        this.assistantByKey.set(key, item);
+        this.items.push(item);
       }
       item.ts = event.ts;
       if (event.model) item.model = event.model;
@@ -173,12 +210,12 @@ export function buildChatItems(events: UiEvent[]): ChatItem[] {
       } else {
         mergeBlocks(item.blocks, event.blocks);
       }
-      continue;
+      return;
     }
 
     if (event.type === 'assistant.delta') {
       const key = `a:${event.messageId}`;
-      let item = assistantByKey.get(key);
+      let item = this.assistantByKey.get(key);
       if (!item) {
         item = {
           kind: 'assistant',
@@ -189,52 +226,46 @@ export function buildChatItems(events: UiEvent[]): ChatItem[] {
           streamingThinking: '',
           final: false,
           ts: event.ts,
-          toolResults,
+          toolResults: this.toolResults,
         };
-        assistantByKey.set(key, item);
-        items.push(item);
+        this.assistantByKey.set(key, item);
+        this.items.push(item);
       }
       if (event.kind === 'text') item.streamingText += event.text;
       else item.streamingThinking += event.text;
-      continue;
+      return;
     }
 
     if (event.type === 'notice') {
-      items.push({
+      this.items.push({
         kind: 'notice',
         key: `n:${event.seq}`,
         level: event.level,
         text: event.text,
         ts: event.ts,
       });
-      continue;
-    }
-
-    if (event.type === 'turn.result') {
-      items.push({
-        kind: 'turn',
-        key: `t:${event.seq}`,
-        ts: event.ts,
-        isError: event.isError,
-        durationMs: event.durationMs,
-        costUsd: event.costUsd,
-        text: event.text,
-      });
     }
   }
 
-  for (const item of assistantByKey.values()) {
-    item.toolResults = toolResults;
-    if (!item.final && settledAt > item.ts) item.final = true;
+  finalize(): void {
+    this.settle();
   }
 
-  return items.filter((item) => {
-    if (item.kind !== 'assistant') return true;
-    const hasText = item.streamingText.trim() || item.blocks.some((block) => (block.text ?? '').trim());
-    const hasThinking =
-      item.streamingThinking.trim() ||
-      item.blocks.some((block) => (block.thinking ?? '').trim());
-    const hasTools = item.blocks.some((block) => block.type === 'tool_use');
-    return !!(hasText || hasThinking || hasTools);
-  });
+  visibleItems(): ChatItem[] {
+    return this.items.filter(isVisible);
+  }
+
+  private settle(): void {
+    for (const item of this.assistantByKey.values()) {
+      item.toolResults = this.toolResults;
+      if (!item.final && this.settledAt > item.ts) item.final = true;
+    }
+  }
+}
+
+export function buildChatItems(events: UiEvent[]): ChatItem[] {
+  const accumulator = new ChatAccumulator();
+  for (const event of events) accumulator.apply(event);
+  accumulator.finalize();
+  return accumulator.visibleItems();
 }

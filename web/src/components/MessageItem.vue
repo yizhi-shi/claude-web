@@ -7,8 +7,13 @@ import { formatClock, formatCost, formatDuration, renderMarkdown } from '../util
 import Icon from './Icon.vue';
 import ToolCard from './ToolCard.vue';
 
-const props = defineProps<{ item: ChatItem; sessionId?: string; forkDisabled?: boolean }>();
-const emit = defineEmits<{ fork: [messageId: string] }>();
+const props = defineProps<{
+  item: ChatItem;
+  sessionId?: string;
+  forkDisabled?: boolean;
+  rewindDisabled?: boolean;
+}>();
+const emit = defineEmits<{ fork: [messageId: string]; rewind: [messageId: string] }>();
 const copied = ref(false);
 const thinkingEl = ref<HTMLElement | null>(null);
 let thinkingStick = true;
@@ -117,17 +122,28 @@ async function copyText(): Promise<void> {
         <span>{{ t('未送达') }}{{ item.failureReason ? `: ${item.failureReason}` : '' }}</span>
       </div>
     </div>
-    <button
-      v-if="!item.queued && !item.failed"
-      type="button"
-      class="user-fork-btn"
-      :disabled="forkDisabled"
-      :title="forkDisabled ? t('会话运行中，先停止再创建分支') : t('从此处创建分支')"
-      @click="emit('fork', item.id)"
-    >
-      <Icon name="gitBranch" :size="12" />
-      <span>{{ t('从此处创建分支') }}</span>
-    </button>
+    <div v-if="!item.queued && !item.failed" class="user-msg-actions">
+      <button
+        type="button"
+        class="user-action-btn user-fork-btn"
+        :disabled="forkDisabled"
+        :title="forkDisabled ? t('会话运行中，先停止再创建分支') : t('从此处创建分支')"
+        @click="emit('fork', item.id)"
+      >
+        <Icon name="gitBranch" :size="12" />
+        <span>{{ t('从此处创建分支') }}</span>
+      </button>
+      <button
+        type="button"
+        class="user-action-btn user-rewind-btn"
+        :disabled="rewindDisabled"
+        :title="rewindDisabled ? t('会话运行中，先停止再回退代码') : t('回退代码到此处')"
+        @click="emit('rewind', item.id)"
+      >
+        <Icon name="clock" :size="12" />
+        <span>{{ t('回退代码到此处') }}</span>
+      </button>
+    </div>
     <span class="msg-time">{{ formatClock(item.ts) }}</span>
   </div>
 

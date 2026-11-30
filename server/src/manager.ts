@@ -1,6 +1,7 @@
 import {
   deleteSession as deleteClaudeSession,
   forkSession as forkClaudeSession,
+  type RewindFilesResult,
 } from '@anthropic-ai/claude-agent-sdk';
 import { AttachmentStore, type ResolvedAttachment } from './attachments.js';
 import { config } from './config.js';
@@ -289,6 +290,44 @@ export class SessionManager {
         // A stopped runtime or a transient enqueue failure leaves the failed
         // marker in place; do not take the whole session down at startup.
       }
+    }
+  }
+
+  /**
+   * Restore files to the checkpoint at a user message. The session must be
+   * idle; a live runtime is resumed first when it has gone to sleep.
+   */
+  async rewind(id: string, userMessageId: string, dryRun = false): Promise<RewindFilesResult> {
+    if (!config.fileCheckpointing) {
+      throw new HttpError(409, '文件检查点已关闭，无法回退代码');
+    }
+    const meta = await this.ensureTranscript(id);
+    if (!meta.claudeSessionId) {
+      throw new HttpError(409, '会话还没有可回退的 Claude 记录');
+    }
+    const status = this.runtime(id)?.getState().status;
+    if (status === 'running' || status === 'waiting_permission') {
+      throw new HttpError(409, '会话运行中，请先停止后再回退代码');
+    }
+    const visible = this.transcript.readWindow(id, {
+      tail: true,
+      limit: FORK_MAX_HISTORY_EVENTS,
+      compact: true,
+    });
+    const target = visible.find(
+      (event): event is Extract<UiEvent, { type: 'user.message' }> =>
+        event.type === 'user.message' && event.id === userMessageId,
+    );
+    if (!target) throw new HttpError(404, '找不到要回退的消息');
+
+    const runtime = await this.ensureRuntime(id);
+    try {
+      const result = await runtime.rewindFiles(userMessageId, dryRun);
+      if (result.error) throw new HttpError(409, result.error);
+      return result;
+    } catch (error) {
+      if (error instanceof HttpError) throw error;
+      throw new HttpError(409, `回退代码失败：${errorMessage(error)}`);
     }
   }
 

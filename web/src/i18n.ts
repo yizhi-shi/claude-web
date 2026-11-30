@@ -74,6 +74,7 @@ export function translateServerMessage(message: string): string {
     [/^有 (\d+) 个会话正在执行；更新会中断这些任务，请确认后再试$/, (m) => `${m[1]} session(s) are running. Updating interrupts them; confirm and try again.`],
     [/^检查更新失败：(.*)$/, (m) => `Failed to check for updates: ${m[1]}`],
     [/^创建 Claude 分支失败：(.*)$/, (m) => `Could not create the Claude fork: ${m[1]}`],
+    [/^回退代码失败：(.*)$/, (m) => `Could not rewind code: ${m[1]}`],
   ];
   for (const [pattern, render] of patterns) {
     const match = message.match(pattern);
@@ -101,6 +102,10 @@ const SERVER_MESSAGES: Record<string, string> = {
   '会话历史过大，暂不支持创建分支': 'This conversation is too large to fork.',
   '无法从该消息创建分支': 'Could not fork from this message.',
   '无效的消息 ID': 'Invalid message ID.',
+  '文件检查点已关闭，无法回退代码': 'File checkpointing is disabled; code rewind is unavailable.',
+  '会话还没有可回退的 Claude 记录': 'This conversation has no Claude transcript to rewind yet.',
+  '会话运行中，请先停止后再回退代码': 'Stop the running turn before rewinding code.',
+  '找不到要回退的消息': 'The message to rewind to was not found.',
   '旁问内容不能为空': 'Side question cannot be empty.',
   '旁问正在回答，请等当前问题结束': 'A side question is already running.',
   '审批请求已失效': 'This approval request has expired.',
@@ -574,6 +579,13 @@ const EN: Record<string, string> = {
   "创建分支失败": "Could not fork the conversation",
   "会话还没有可复制的 Claude 记录": "This conversation has no Claude transcript to fork yet.",
   "从当前对话末尾创建一个独立分支，原会话不受影响。": "Create an independent branch from the end of this conversation. The original is unchanged.",
+  "回退代码到此处": "Rewind code to here",
+  "会话运行中，先停止再回退代码": "Stop the running turn before rewinding code",
+  "该消息没有可回退的文件检查点": "This message has no file checkpoint to rewind to.",
+  "没有需要回退的文件": "No files need to be rewound.",
+  "将回退 {files} 个文件（+{ins} −{del}），此操作会修改工作区。继续？": "Rewind {files} file(s) (+{ins} −{del})? This modifies the workspace.",
+  "已回退 {files} 个文件": "Rewound {files} file(s).",
+  "回退失败": "Code rewind failed.",
   "失败": "Failed",
   "委派任务": "Delegate task",
   "完成": "Done",

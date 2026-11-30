@@ -52,10 +52,40 @@ export class ToolImageStore {
    * Invalid or unsupported blocks are ignored: an image preview is an
    * enhancement, and must never break the tool result or the turn.
    */
+  /** Total bytes of valid image sidecars in one session. */
+  usage(sessionId: string): number {
+    const dir = this.sessionDir(sessionId);
+    let total = 0;
+    let names: string[];
+    try {
+      names = fs.readdirSync(dir);
+    } catch {
+      return 0;
+    }
+    for (const name of names) {
+      if (!name.endsWith('.json')) continue;
+      try {
+        const meta = JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8')) as StoredToolImage;
+        if (
+          meta &&
+          typeof meta.size === 'number' &&
+          Number.isFinite(meta.size) &&
+          meta.size >= 0
+        ) {
+          total += meta.size;
+        }
+      } catch {
+        // Ignore damaged sidecars.
+      }
+    }
+    return total;
+  }
+
   saveFromContent(sessionId: string, content: unknown): ToolImageRef[] {
     if (!Array.isArray(content)) return [];
     const dir = this.sessionDir(sessionId);
     const refs: ToolImageRef[] = [];
+    let used = this.usage(sessionId);
     for (const item of content) {
       if (refs.length >= MAX_IMAGES_PER_RESULT) break;
       if (!item || typeof item !== 'object') continue;
@@ -77,6 +107,7 @@ export class ToolImageStore {
       if (buffer.length === 0 || buffer.length > Math.min(MAX_IMAGE_BYTES, config.maxAttachmentBytes)) {
         continue;
       }
+      if (used + buffer.length > config.maxSessionToolImageBytes) break;
 
       const id = randomId();
       const name = `image-${refs.length + 1}.${ext}`;
@@ -100,6 +131,7 @@ export class ToolImageStore {
         fs.rmSync(path.join(dir, file), { force: true });
         throw error;
       }
+      used += buffer.length;
       refs.push({ id, name, mimeType, size: buffer.length });
     }
     return refs;

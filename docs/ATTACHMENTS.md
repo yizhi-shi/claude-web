@@ -213,6 +213,8 @@ POST /api/sessions/:id/messages
 | `MAX_ATTACHMENTS` | `5` | 单条消息最多附件数 |
 | `MAX_ATTACHMENT_MB` | `10` | 单个附件最大字节数 |
 | `MAX_TOTAL_ATTACHMENT_MB` | `20` | 单条消息附件总大小 |
+| `MAX_SESSION_ATTACHMENT_MB` | `256` | 单会话附件总量配额（含历史附件） |
+| `MAX_SESSION_TOOL_IMAGE_MB` | `256` | 单会话工具结果图片总量配额；超限只跳过新图片，不影响 tool result |
 | Fastify `bodyLimit` | `18 MB` | `server/src/index.ts` 固定值；base64 会膨胀约 1/3，10 MB 文件约 13.3 MB JSON，仍能通过 |
 | 单文件内联上限 | `64 KB` | 超过则只给路径 |
 | 单条消息内联总预算 | `128 KB` | 多个文本附件按顺序消耗预算 |
@@ -241,7 +243,7 @@ POST /api/sessions/:id/messages
 
 ## 8. 已知限制
 
-- 没有删除附件的 API 或后台清理：上传后移除 chip、切走页面、发送失败都会留下文件；长期使用需要配额/过期清理（Roadmap 已列）。
+- 已有单会话总量配额（`MAX_SESSION_ATTACHMENT_MB` / `MAX_SESSION_TOOL_IMAGE_MB`），超限阻止新增；但仍没有 TTL、自动清理或删除 API。上传后移除 chip、切走页面、发送失败都会留下文件，长期使用需要手动清理或后续专项。
 - 不支持附件重命名、预览文本内容、断点续传或上传取消。
 - 图片仅支持 png/jpeg/gif/webp；不支持 HEIC/AVIF/TIFF，也不做 OCR。
 - 非图片文件依赖 Claude 的 Read 工具；在 `default` 等需要审批的模式下，读取 `data/attachments` 路径可能触发权限请求。

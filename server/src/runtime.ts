@@ -3,11 +3,13 @@ import {
   type PermissionResult,
   type PermissionUpdate,
   type Query,
+  type RewindFilesResult,
   type SDKUserMessage,
 } from '@anthropic-ai/claude-agent-sdk';
 import type { PermissionMode as SdkPermissionMode } from '@anthropic-ai/claude-agent-sdk';
 import type { ResolvedAttachment } from './attachments.js';
 import { config, childEnv } from './config.js';
+import { DeltaBatcher } from './deltaBatcher.js';
 import type { ToolImageStore } from './toolImages.js';
 import { TranscriptStore } from './transcript.js';
 import type {
@@ -350,6 +352,7 @@ export class ClaudeRuntime {
   private notifyTimer?: NodeJS.Timeout;
   private lastNotify = 0;
   private consumePromise?: Promise<void>;
+  private readonly deltaBatcher: DeltaBatcher;
 
   constructor(
     private readonly options2: RuntimeOptions,
@@ -361,6 +364,10 @@ export class ClaudeRuntime {
     this.autoAllowAll = options2.permissionMode === 'bypassPermissions';
     this.model = options2.model;
     this.title = options2.title;
+    this.deltaBatcher = new DeltaBatcher({
+      flushMs: config.streamDeltaFlushMs,
+      emit: (batch) => this.emit({ type: 'assistant.delta', ...batch }),
+    });
   }
 
   isAlive(): boolean {
@@ -385,6 +392,7 @@ export class ClaudeRuntime {
             this.canUseTool(toolName, input, opts as unknown as PermissionOptions),
           abortController: this.abortController,
           env: childEnv(),
+          enableFileCheckpointing: config.fileCheckpointing,
           ...(this.model ? { model: this.model } : {}),
           ...(config.claudeBin ? { pathToClaudeCodeExecutable: config.claudeBin } : {}),
         },
@@ -428,12 +436,14 @@ export class ClaudeRuntime {
         this.handleMessage(message as unknown as Record<string, unknown>);
       }
       if (!this.stopped) {
+        this.deltaBatcher.flushAll();
         this.failPendingInputs('Claude Code 进程已结束');
         this.setStatus('stopped', 'Claude Code 进程已结束');
         this.emit({ type: 'session.status', status: 'stopped', detail: 'Claude Code 进程已结束' });
       }
     } catch (error) {
       if (this.stopped) return;
+      this.deltaBatcher.flushAll();
       const detail = errorMessage(error);
       this.failPendingInputs(detail);
       this.setStatus('error', detail);
@@ -1061,6 +1071,7 @@ export class ClaudeRuntime {
   }
 
   private flushAccumulator(acc: MessageAccumulator): void {
+    this.deltaBatcher.flushFor(acc.messageId);
     const blocks = acc.order
       .map((index) => acc.blocks.get(index))
       .filter((block): block is ContentBlock => !!block)
@@ -1335,6 +1346,7 @@ export class ClaudeRuntime {
 
     if (type === 'result') {
       for (const acc of this.accumulators.values()) this.flushAccumulator(acc);
+      this.deltaBatcher.flushAll();
       this.accumulators.clear();
       this.activeMessage.clear();
       this.currentTool = undefined;
@@ -1441,25 +1453,13 @@ export class ClaudeRuntime {
           if (text) this.lastAssistantText = text;
         }
         if (parentKey === 'main' && delta.text) {
-          this.emit({
-            type: 'assistant.delta',
-            messageId: acc.messageId,
-            index,
-            kind: 'text',
-            text: delta.text,
-          });
+          this.deltaBatcher.push(acc.messageId, index, 'text', delta.text);
         }
       } else if (delta.type === 'thinking_delta' && typeof delta.thinking === 'string') {
         block.type = 'thinking';
         block.thinking = (block.thinking ?? '') + delta.thinking;
         if (parentKey === 'main' && delta.thinking) {
-          this.emit({
-            type: 'assistant.delta',
-            messageId: acc.messageId,
-            index,
-            kind: 'thinking',
-            text: delta.thinking,
-          });
+          this.deltaBatcher.push(acc.messageId, index, 'thinking', delta.thinking);
         }
       } else if (delta.type === 'input_json_delta' && typeof delta.partial_json === 'string') {
         const previous = typeof block.__partialJson === 'string' ? block.__partialJson : '';
@@ -1648,6 +1648,28 @@ export class ClaudeRuntime {
     await q.toggleMcpServer(server, enabled);
   }
 
+  /**
+   * Restore working-tree files to their state at a user message. Requires
+   * `enableFileCheckpointing` to have been on when the edits happened.
+   */
+  async rewindFiles(userMessageId: string, dryRun = false): Promise<RewindFilesResult> {
+    const q = this.q;
+    if (!q || this.stopped) throw new Error('会话未运行，无法回退代码');
+    const result = await q.rewindFiles(userMessageId, { dryRun });
+    if (!dryRun && result.canRewind) {
+      const files = result.filesChanged?.length ?? 0;
+      this.emit({
+        type: 'notice',
+        level: 'info',
+        text:
+          files > 0
+            ? `已将 ${files} 个文件回退到该消息时的状态。`
+            : '已回退工作区文件到该消息时的状态。',
+      });
+    }
+    return result;
+  }
+
   async reconnectMcpServer(name: string): Promise<void> {
     const q = this.q;
     if (!q || this.stopped) throw new Error('会话未运行，无法重连 MCP 服务器');
@@ -1660,6 +1682,7 @@ export class ClaudeRuntime {
     if (this.stopped) return;
     this.stopped = true;
     this.inputClosed = true;
+    this.deltaBatcher.flushAll();
     this.failPendingInputs(detail);
     this.clearIdleTimer();
     if (this.notifyTimer) clearTimeout(this.notifyTimer);

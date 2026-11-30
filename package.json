@@ -1,6 +1,6 @@
 {
   "name": "claude-web",
-  "version": "0.14.1",
+  "version": "0.15.0",
   "private": true,
   "type": "module",
   "description": "Self-hosted web console for Claude Code (sessions, streaming chat, tool approvals)",
@@ -15,6 +15,7 @@
     "build": "npm run build:server && npm run build:web",
     "start": "node dist/server/index.js",
     "test": "node --import tsx --test test/*.test.ts",
+    "compact-transcripts": "node scripts/compact-transcripts.mjs",
     "package:release": "npm run build && node scripts/package-release.mjs",
     "update": "node scripts/update/claude-web-update.mjs",
     "set-password": "node scripts/set-password.mjs",

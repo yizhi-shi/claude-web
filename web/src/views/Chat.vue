@@ -1,15 +1,17 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ApiError, api, websocketUrl } from '../api';
 import AppShell from '../components/AppShell.vue';
+import ChatHeader from '../components/ChatHeader.vue';
+import ChatSettingsPopover from '../components/ChatSettingsPopover.vue';
 import Icon from '../components/Icon.vue';
 import MessageItem from '../components/MessageItem.vue';
 import PermissionPanel from '../components/PermissionPanel.vue';
 import PlanPanel from '../components/PlanPanel.vue';
 import QuestionPanel from '../components/QuestionPanel.vue';
 import VoiceControl from '../components/VoiceControl.vue';
-import { buildChatItems } from '../chatModel';
+import { ChatAccumulator } from '../chatModel';
 import { t, translateServerMessage } from '../i18n';
 import { appConfig, loadConfig, refreshSessions, toast } from '../store';
 import type {
@@ -21,6 +23,7 @@ import type {
   PendingQuestionView,
   PermissionMode,
   SessionRuntimeState,
+  SettingsTab,
   StoredEvent,
 } from '../types';
 import {
@@ -30,8 +33,6 @@ import {
   formatTokens,
   prettyPath,
   renderMarkdown,
-  statusLabel,
-  statusTone,
 } from '../utils';
 
 const route = useRoute();
@@ -57,6 +58,7 @@ const pendingPlan = ref<PendingPlanView | null>(null);
 const questionBusy = ref(false);
 const planBusy = ref(false);
 const forking = ref(false);
+const rewindBusy = ref(false);
 const resolvedQuestions = new Set<string>();
 const resolvedPlans = new Set<string>();
 const draft = ref('');
@@ -67,10 +69,8 @@ const textareaRef = ref<HTMLTextAreaElement | null>(null);
 const stickToBottom = ref(true);
 const now = ref(Date.now());
 const settingsOpen = ref(false);
-const settingsModel = ref('');
 const modeBusy = ref(false);
 const modelBusy = ref(false);
-type SettingsTab = 'model' | 'permission' | 'extensions' | 'info';
 const settingsTab = ref<SettingsTab>('model');
 const contextRefreshing = ref(false);
 const helpOpen = ref(false);
@@ -289,25 +289,6 @@ const webCommands: WebCommandInfo[] = [
 ];
 const webCommandNames = new Set(webCommands.map((command) => command.name));
 const webCommandAliases = new Set(['list-agents']);
-const modelPresets = [
-  { value: 'default', label: '默认', hint: 'CLI 默认模型' },
-  { value: 'best', label: 'Best', hint: '最佳可用模型' },
-  { value: 'sonnet', label: 'Sonnet', hint: 'sonnet' },
-  { value: 'opus', label: 'Opus', hint: 'opus' },
-  { value: 'haiku', label: 'Haiku', hint: 'haiku' },
-  { value: 'fable', label: 'Fable', hint: 'fable' },
-  { value: 'sonnet[1m]', label: 'Sonnet 1M', hint: '1M 上下文' },
-  { value: 'opus[1m]', label: 'Opus 1M', hint: '1M 上下文' },
-  { value: 'fable[1m]', label: 'Fable 1M', hint: '1M 上下文' },
-  { value: 'opusplan', label: 'Opus Plan', hint: '规划模式' },
-];
-const settingsTabs: Array<{ value: SettingsTab; label: string }> = [
-  { value: 'model', label: '模型' },
-  { value: 'permission', label: '权限' },
-  { value: 'extensions', label: '扩展' },
-  { value: 'info', label: '状态' },
-];
-
 const builtinCommands: Array<{ name: string; description: string }> = [
   { name: 'btw', description: '旁问：基于当前上下文提问，不打断主对话' },
   { name: 'clear', description: '清空当前上下文，开始新对话' },
@@ -334,7 +315,8 @@ interface MenuItem {
   kind: 'command' | 'skill' | 'file';
 }
 
-const items = computed(() => buildChatItems(events.value));
+const chat = reactive(new ChatAccumulator());
+const items = computed(() => chat.visibleItems());
 const title = computed(() => state.value?.title || t('新会话'));
 const status = computed(() => state.value?.status ?? 'idle');
 const running = computed(() => status.value === 'running' || status.value === 'waiting_permission');
@@ -610,6 +592,7 @@ function handleSocketMessage(message: Record<string, unknown>): void {
 function pushEvent(event: StoredEvent): void {
   if (!event || typeof event.seq !== 'number' || event.seq <= lastSeq.value) return;
   events.value.push(event);
+  chat.apply(event);
   lastSeq.value = event.seq;
   applySideEffects(event);
   if (stickToBottom.value) scrollToBottom();
@@ -738,6 +721,7 @@ async function load(): Promise<void> {
   loading.value = true;
   error.value = '';
   events.value = [];
+  chat.reset();
   state.value = null;
   lastSeq.value = 0;
   firstSeq.value = 0;
@@ -759,6 +743,8 @@ async function load(): Promise<void> {
       compact: true,
     });
     events.value = result.events;
+    for (const event of result.events) chat.apply(event);
+    chat.finalize();
     // History omits token deltas. Attach from the last renderable event so the
     // WS replay rebuilds any in-flight partial assistant text.
     lastSeq.value = result.events.length > 0 ? result.events[result.events.length - 1].seq : 0;
@@ -766,7 +752,6 @@ async function load(): Promise<void> {
     hasMoreEarlier.value = result.hasMore;
     state.value = result.state;
     derivePending();
-    settingsModel.value = result.state.model ?? '';
     await nextTick();
     scrollToBottom(true);
     await connect();
@@ -792,6 +777,9 @@ async function loadEarlier(): Promise<void> {
     const existing = new Set(events.value.map((event) => event.seq));
     const incoming = result.events.filter((event) => !existing.has(event.seq));
     events.value = [...incoming, ...events.value];
+    chat.reset();
+    for (const event of events.value) chat.apply(event);
+    chat.finalize();
     firstSeq.value = result.firstSeq;
     hasMoreEarlier.value = result.hasMore;
     await nextTick();
@@ -820,6 +808,44 @@ async function forkFromMessage(messageId?: string): Promise<void> {
     toast(err instanceof ApiError ? translateServerMessage(err.message) : t('创建分支失败'), 'error');
   } finally {
     forking.value = false;
+  }
+}
+
+async function rewindFromMessage(messageId: string): Promise<void> {
+  if (rewindBusy.value) return;
+  rewindBusy.value = true;
+  try {
+    const preview = await api.rewindSession(sessionId.value, messageId, true);
+    if (!preview.canRewind) {
+      toast(
+        preview.error
+          ? translateServerMessage(preview.error)
+          : t('该消息没有可回退的文件检查点'),
+        'error',
+      );
+      return;
+    }
+    const files = preview.filesChanged?.length ?? 0;
+    if (files === 0) {
+      toast(t('没有需要回退的文件'), 'info');
+      return;
+    }
+    const message = t(
+      '将回退 {files} 个文件（+{ins} −{del}），此操作会修改工作区。继续？',
+      {
+        files,
+        ins: preview.insertions ?? 0,
+        del: preview.deletions ?? 0,
+      },
+    );
+    if (!window.confirm(message)) return;
+    const result = await api.rewindSession(sessionId.value, messageId, false);
+    const reverted = result.filesChanged?.length || files;
+    toast(t('已回退 {files} 个文件', { files: reverted }), 'success');
+  } catch (err) {
+    toast(err instanceof ApiError ? translateServerMessage(err.message) : t('回退失败'), 'error');
+  } finally {
+    rewindBusy.value = false;
   }
 }
 
@@ -1276,7 +1302,6 @@ async function chooseMode(mode: PermissionMode): Promise<void> {
 function openSessionPanel(tab: SettingsTab = settingsTab.value): void {
   helpOpen.value = false;
   settingsTab.value = tab;
-  if (!settingsOpen.value) settingsModel.value = state.value?.model ?? '';
   settingsOpen.value = true;
   if (tab === 'info') void refreshContextNow();
   if (tab === 'extensions') void loadExtensions();
@@ -1336,34 +1361,6 @@ function refreshExtensions(): void {
   void loadExtensions();
 }
 
-function mcpStatusLabel(status: McpServerView['status']): string {
-  return (
-    {
-      connected: t('已连接'),
-      failed: t('失败'),
-      'needs-auth': t('需要认证'),
-      pending: t('连接中'),
-      disabled: t('已停用'),
-    }[status] ?? status
-  );
-}
-
-function mcpTone(status: McpServerView['status']): string {
-  if (status === 'connected') return 'on';
-  if (status === 'failed') return 'error';
-  if (status === 'needs-auth') return 'warn';
-  if (status === 'pending') return 'busy';
-  return 'off';
-}
-
-function mcpToolsPreview(server: McpServerView): string {
-  return server.tools.slice(0, 4).map((tool) => tool.name).join('、');
-}
-
-function mcpToolsTitle(server: McpServerView): string {
-  return server.tools.map((tool) => tool.name).join('\n');
-}
-
 async function toggleMcp(server: McpServerView): Promise<void> {
   if (mcpBusy.value) return;
   const enabled = server.status === 'disabled';
@@ -1401,7 +1398,6 @@ async function applyModel(value: string): Promise<void> {
     } else {
       await api.setModel(sessionId.value, model);
     }
-    settingsModel.value = model;
     toast(model ? t('模型切换请求已发送：{model}', { model }) : t('已请求恢复默认模型'), 'success');
     settingsOpen.value = false;
   } catch (err) {
@@ -1409,18 +1405,6 @@ async function applyModel(value: string): Promise<void> {
   } finally {
     modelBusy.value = false;
   }
-}
-
-async function saveModel(): Promise<void> {
-  await applyModel(settingsModel.value);
-}
-
-function categoryWidth(tokens: number | undefined): string {
-  // Categories include free space/autocompact buffer, so the bar is relative
-  // to the context window, not to currently-used tokens.
-  const max = state.value?.contextUsage?.maxTokens ?? 0;
-  if (!max || !tokens) return '0%';
-  return `${Math.max(1, Math.min(100, Math.round((tokens / max) * 100)))}%`;
 }
 
 /**
@@ -1734,10 +1718,6 @@ function insertVoiceText(text: string): void {
   });
 }
 
-watch(settingsOpen, (open) => {
-  if (open) settingsModel.value = state.value?.model ?? '';
-});
-
 watch(
   () => route.params.id,
   () => {
@@ -1801,53 +1781,19 @@ onUnmounted(() => {
         <Icon name="paperclip" :size="22" />
         <span>{{ t('松开即可添加附件') }}</span>
       </div>
-      <header class="chat-head">
-        <div class="chat-head-left">
-          <button class="icon-btn back-mobile" :title="t('返回')" @click="router.push('/')">
-            <Icon name="arrowLeft" :size="19" />
-          </button>
-          <div class="chat-title-wrap">
-            <div class="chat-title-line">
-              <h1>{{ title }}</h1>
-              <span class="status-pill" :class="statusTone(status)">
-                <span class="status-dot" :class="statusTone(status)" />
-                {{ statusLabel(status) }}
-              </span>
-              <span v-if="elapsedText" class="elapsed-chip">{{ elapsedText }}</span>
-            </div>
-            <div class="chat-path">
-              <Icon name="folder" :size="13" />
-              <span>{{ prettyPath(state?.cwd ?? '') }}</span>
-              <span v-if="state?.costUsd" class="dot-sep">·</span>
-              <span v-if="state?.costUsd" class="cost-chip">{{ formatCost(state.costUsd) }}</span>
-            </div>
-          </div>
-        </div>
-
-        <div class="chat-head-right">
-          <div v-if="contextPercent > 0" class="context-meter" :title="contextTitle">
-            <span class="context-bar"><span :style="{ width: `${Math.min(100, contextPercent)}%` }" /></span>
-            <span>{{ contextPercent }}%</span>
-          </div>
-          <span class="meta-chip">{{ state?.model || t('默认模型') }}</span>
-          <span
-            class="meta-chip mode"
-            :class="{ danger: state?.permissionMode === 'bypassPermissions' }"
-          >{{ modeLabel }}</span>
-          <button
-            class="meta-chip side-entry"
-            :class="{ active: sideOpen }"
-            :title="t('旁问：基于当前上下文回答，不打断当前任务')"
-            @click="toggleSide"
-          >
-            <Icon name="spark" :size="13" />
-            <span>{{ t('旁问') }}</span>
-          </button>
-          <button class="icon-btn" :title="t('会话设置')" @click="toggleSessionSettings">
-            <Icon name="settings" :size="18" />
-          </button>
-        </div>
-      </header>
+      <ChatHeader
+        :title="title"
+        :status="status"
+        :state="state"
+        :mode-label="modeLabel"
+        :context-percent="contextPercent"
+        :context-title="contextTitle"
+        :side-open="sideOpen"
+        :elapsed-text="elapsedText"
+        @back="router.push('/')"
+        @toggle-side="toggleSide"
+        @toggle-settings="toggleSessionSettings"
+      />
 
       <div v-if="reconnecting && !connected" class="conn-banner">
         <span class="spinner tiny" />
@@ -1940,7 +1886,9 @@ onUnmounted(() => {
             :item="item"
             :session-id="sessionId"
             :fork-disabled="running || forking"
+            :rewind-disabled="running || rewindBusy || !state?.claudeSessionId"
             @fork="forkFromMessage"
+            @rewind="rewindFromMessage"
           />
           <div class="thread-bottom" />
         </div>
@@ -2188,253 +2136,32 @@ onUnmounted(() => {
         </div>
       </aside>
 
-      <div v-if="settingsOpen" class="popover-backdrop" @click="settingsOpen = false" />
-      <div v-if="settingsOpen" class="session-popover settings-popover">
-        <div class="popover-head">
-          <span>{{ t('会话设置') }}</span>
-          <button class="icon-btn tiny" @click="settingsOpen = false">
-            <Icon name="x" :size="15" />
-          </button>
-        </div>
-
-        <div class="popover-tabs">
-          <button
-            v-for="tab in settingsTabs"
-            :key="tab.value"
-            class="popover-tab"
-            :class="{ active: settingsTab === tab.value }"
-            @click="selectSettingsTab(tab.value)"
-          >
-            {{ t(tab.label) }}
-          </button>
-        </div>
-
-        <template v-if="settingsTab === 'model'">
-          <div class="popover-current">
-            <span class="mini-label">{{ t('当前模型') }}</span>
-            <code>{{ state?.model || t('默认模型') }}</code>
-          </div>
-          <div class="model-grid">
-            <button
-              v-for="preset in modelPresets"
-              :key="preset.value"
-              class="model-option"
-              :class="{
-                active:
-                  preset.value === 'default'
-                    ? !state?.model
-                    : state?.model === preset.value,
-              }"
-              :disabled="modelBusy"
-              @click="applyModel(preset.value)"
-            >
-              <span>{{ t(preset.label) }}</span>
-              <small>{{ t(preset.hint) }}</small>
-            </button>
-          </div>
-          <label class="popover-field">
-            <span class="mini-label">{{ t('自定义模型 ID') }}</span>
-            <input
-              v-model="settingsModel"
-              class="text-input"
-              :placeholder="t('留空使用默认模型')"
-              spellcheck="false"
-              @keydown.enter.prevent="saveModel"
-            />
-          </label>
-          <button class="btn secondary block" :disabled="modelBusy" @click="saveModel">
-            <span v-if="modelBusy" class="spinner tiny" />
-            {{ t('应用模型') }}
-          </button>
-          <p class="popover-note">
-            {{ t('模型别名由 Claude Code CLI 解释；可用 sonnet / opus / haiku / fable / best / 1M 变体 / opusplan，或填写完整模型 ID。') }}
-          </p>
-        </template>
-
-        <template v-else-if="settingsTab === 'permission'">
-          <span class="mini-label">{{ t('权限模式') }}</span>
-          <div class="mode-list">
-            <button
-              v-for="mode in appConfig?.permissionModes ?? []"
-              :key="mode.value"
-              class="mode-option"
-              :class="{
-                active: state?.permissionMode === mode.value,
-                danger: mode.value === 'bypassPermissions',
-              }"
-              :disabled="modeBusy"
-              @click="chooseMode(mode.value)"
-            >
-              <span>{{ t(mode.label) }}</span>
-              <Icon v-if="state?.permissionMode === mode.value" name="check" :size="14" />
-            </button>
-          </div>
-        </template>
-
-        <template v-else-if="settingsTab === 'extensions'">
-          <div class="ext-title">
-            <span class="mini-label">{{ t('MCP 服务器') }}</span>
-            <button class="mini-link" :disabled="extensionsLoading" @click="refreshExtensions">
-              <span v-if="extensionsLoading" class="spinner tiny" />
-              {{ extensionsLoading ? t('读取中…') : t('刷新') }}
-            </button>
-          </div>
-          <p v-if="extensionsError" class="ext-error">{{ extensionsError }}</p>
-          <template v-if="extensionsView?.available">
-            <div v-if="extensionsView.mcpError" class="ext-error">{{ extensionsView.mcpError }}</div>
-            <div v-if="extensionsView.mcpServers.length" class="mcp-list">
-              <div v-for="server in extensionsView.mcpServers" :key="server.name" class="mcp-item">
-                <div class="mcp-row">
-                  <span class="status-dot" :class="mcpTone(server.status)" />
-                  <span class="mcp-name" :title="server.name">{{ server.name }}</span>
-                  <span class="mcp-status">{{ mcpStatusLabel(server.status) }}</span>
-                  <span v-if="server.scope || server.source" class="mcp-scope">{{ server.scope || server.source }}</span>
-                </div>
-                <div class="mcp-meta">
-                  <span v-if="server.serverName">
-                    {{ server.serverName }}<template v-if="server.serverVersion"> {{ server.serverVersion }}</template>
-                  </span>
-                  <span>{{ server.tools.length }} 个工具</span>
-                </div>
-                <div v-if="server.tools.length" class="mcp-tools" :title="mcpToolsTitle(server)">
-                  {{ mcpToolsPreview(server) }}
-                  <span v-if="server.tools.length > 4">等 {{ server.tools.length }} 个</span>
-                </div>
-                <div v-if="server.status === 'needs-auth'" class="mcp-warn">
-                  {{ t('需要认证：请在终端运行 /mcp 完成登录') }}
-                </div>
-                <div v-if="server.error" class="mcp-error" :title="server.error">{{ server.error }}</div>
-                <div class="mcp-actions">
-                  <span v-if="mcpBusy === server.name" class="spinner tiny" />
-                  <button
-                    v-if="server.status !== 'disabled'"
-                    class="mini-action"
-                    :disabled="mcpBusy === server.name"
-                    @click="reconnectMcp(server)"
-                  >
-                    重连
-                  </button>
-                  <button
-                    class="mini-action"
-                    :disabled="mcpBusy === server.name"
-                    @click="toggleMcp(server)"
-                  >
-                    {{ server.status === 'disabled' ? t('启用') : t('停用') }}
-                  </button>
-                </div>
-              </div>
-            </div>
-            <p v-else class="popover-note">
-              当前会话没有 MCP 服务器。可在 ~/.claude.json、项目 .mcp.json 或插件中配置后重新打开会话。
-            </p>
-
-            <div class="popover-sep" />
-            <div class="ext-title"><span class="mini-label">{{ t('子代理') }}</span></div>
-            <div v-if="extensionsView.agentsError" class="ext-error">{{ extensionsView.agentsError }}</div>
-            <div v-if="extensionsView.agents.length" class="agent-list">
-              <div v-for="agent in extensionsView.agents" :key="agent.name" class="agent-item">
-                <div class="agent-row">
-                  <span class="agent-name">{{ agent.name }}</span>
-                  <span v-if="agent.model" class="agent-model">{{ agent.model }}</span>
-                </div>
-                <p v-if="agent.description" class="agent-desc">{{ agent.description }}</p>
-              </div>
-            </div>
-            <p v-else class="popover-note">没有可用的子代理列表。</p>
-            <p class="popover-note">
-              子代理在项目 <code>.claude/agents</code> 或 <code>~/.claude/agents</code>
-              中定义；Web 端只读展示。
-            </p>
-            <div class="popover-sep" />
-            <p class="popover-note">
-              插件市场、hooks 与 MCP 认证仍由 Claude Code CLI 管理；Web 端不会修改配置文件。
-            </p>
-          </template>
-          <p v-else-if="!extensionsLoading && !extensionsError" class="popover-note">
-            会话尚未运行，发送一条消息或重新打开页面后再查看扩展。
-          </p>
-        </template>
-
-        <template v-else-if="settingsTab === 'info'">
-          <div class="popover-info-list">
-            <div class="popover-meta">
-              <span>状态</span>
-              <code>{{ statusLabel(state?.status) }}</code>
-            </div>
-            <div class="popover-meta">
-              <span>模型</span>
-              <code>{{ state?.model || '默认模型' }}</code>
-            </div>
-            <div class="popover-meta">
-              <span>权限</span>
-              <code>{{ modeLabel || '—' }}</code>
-            </div>
-            <div class="popover-meta">
-              <span>工作目录</span>
-              <code :title="state?.cwd ?? ''">{{ prettyPath(state?.cwd ?? '') }}</code>
-            </div>
-            <div v-if="state?.claudeSessionId" class="popover-meta">
-              <span>会话 ID</span>
-              <code>{{ state.claudeSessionId.slice(0, 8) }}…</code>
-            </div>
-            <div class="popover-meta">
-              <span>CLI</span>
-              <code>{{ state?.claudeVersion ?? appConfig?.versions.cli ?? '—' }}</code>
-            </div>
-            <div v-if="state?.costUsd" class="popover-meta">
-              <span>费用</span>
-              <code>{{ formatCost(state.costUsd) }}</code>
-            </div>
-            <div v-if="state?.activeTools?.length" class="popover-meta">
-              <span>活动工具</span>
-              <code>{{ state.activeTools.map((tool) => tool.name).join('、') }}</code>
-            </div>
-          </div>
-
-          <div class="popover-sep" />
-          <div class="context-title">
-            <span class="mini-label">上下文用量</span>
-            <button class="mini-link" :disabled="contextRefreshing" @click="refreshContextNow">
-              <span v-if="contextRefreshing" class="spinner tiny" />
-              {{ contextRefreshing ? '读取中…' : '刷新' }}
-            </button>
-          </div>
-          <template v-if="state?.contextUsage">
-            <div class="context-summary">
-              {{ formatTokens(state.contextUsage.totalTokens) || '—' }} /
-              {{ formatTokens(state.contextUsage.maxTokens) || '—' }}
-              <span>· {{ Math.round(state.contextUsage.percentage ?? 0) }}%</span>
-            </div>
-            <div v-if="state.contextUsage.categories?.length" class="context-cats">
-              <div v-for="category in state.contextUsage.categories" :key="category.name" class="context-cat">
-                <span class="context-cat-name">{{ category.name }}</span>
-                <span class="context-cat-bar"><span :style="{ width: categoryWidth(category.tokens) }" /></span>
-                <span class="context-cat-value">{{ formatTokens(category.tokens) }}</span>
-              </div>
-            </div>
-          </template>
-          <p v-else class="popover-note">暂无上下文数据；发送一条消息后再查看。</p>
-
-          <div class="popover-sep" />
-          <button
-            class="btn ghost block"
-            :disabled="forking || running || !state?.claudeSessionId"
-            @click="forkFromMessage()"
-          >
-            <span v-if="forking" class="spinner tiny" />
-            <Icon v-else name="gitBranch" :size="14" />
-            {{ t('复制会话（Fork）') }}
-          </button>
-          <p class="popover-note">
-            {{ t('从当前对话末尾创建一个独立分支，原会话不受影响。') }}
-          </p>
-          <div class="popover-sep" />
-          <button class="btn ghost danger-text block" @click="stopRuntime">结束后台进程</button>
-          <p class="popover-note">
-            关闭浏览器页面不会停止后台任务；再次打开会自动附着并回放。结束后台进程只停止进程，聊天记录保留。
-          </p>
-        </template>
-      </div>
+      <ChatSettingsPopover
+        v-if="settingsOpen"
+        :state="state"
+        :app-config="appConfig"
+        :tab="settingsTab"
+        :model-busy="modelBusy"
+        :mode-busy="modeBusy"
+        :context-refreshing="contextRefreshing"
+        :extensions-view="extensionsView"
+        :extensions-loading="extensionsLoading"
+        :extensions-error="extensionsError"
+        :mcp-busy="mcpBusy"
+        :forking="forking"
+        :running="running"
+        :mode-label="modeLabel"
+        @close="settingsOpen = false"
+        @update:tab="selectSettingsTab"
+        @apply-model="applyModel"
+        @apply-mode="chooseMode"
+        @refresh-context="refreshContextNow"
+        @refresh-extensions="refreshExtensions"
+        @reconnect-mcp="reconnectMcp"
+        @toggle-mcp="toggleMcp"
+        @fork="forkFromMessage()"
+        @stop="stopRuntime"
+      />
 
       <div v-if="helpOpen" class="popover-backdrop" @click="helpOpen = false" />
       <div v-if="helpOpen" class="session-popover help-popover">

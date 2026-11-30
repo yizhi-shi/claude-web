@@ -592,6 +592,33 @@ export function registerHttp(app: FastifyInstance, manager: SessionManager): voi
     return manager.state(meta.id);
   });
 
+  authed(app, 'POST', '/api/sessions/:id/rewind', async (req, reply, user) => {
+    const { id } = req.params as { id: string };
+    const body = req.body as { userMessageId?: unknown; dryRun?: unknown } | undefined;
+    const userMessageId =
+      typeof body?.userMessageId === 'string' ? body.userMessageId.trim() : '';
+    if (!/^[A-Za-z0-9_-]{1,128}$/.test(userMessageId)) {
+      return reply.code(400).send({ error: '无效的消息 ID' });
+    }
+    const dryRun = body?.dryRun === true;
+    const result = await manager.rewind(id, userMessageId, dryRun);
+    audit(
+      'session.rewind',
+      {
+        id,
+        userMessageId,
+        dryRun,
+        canRewind: result.canRewind,
+        files: result.filesChanged?.length ?? 0,
+        insertions: result.insertions,
+        deletions: result.deletions,
+        by: user.username,
+      },
+      req.ip,
+    );
+    return result;
+  });
+
   authed(app, 'GET', '/api/sessions/:id', async (req) => {
     const { id } = req.params as { id: string };
     await manager.ensureTranscript(id);

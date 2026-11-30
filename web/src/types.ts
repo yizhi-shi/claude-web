@@ -378,6 +378,17 @@ export interface WorkspaceConfigView {
 
 export interface StoredEvent extends UiEvent {}
 
+export type SettingsTab = 'model' | 'permission' | 'extensions' | 'info';
+
+export interface RewindFilesResult {
+  canRewind: boolean;
+  error?: string;
+  filesChanged?: string[];
+  insertions?: number;
+  deletions?: number;
+  skippedLinks?: number;
+}
+
 export type UpdateInstallMode = 'release' | 'flat' | 'git' | 'off' | 'unsupported';
 
 export interface UpdateReleaseView {

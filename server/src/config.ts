@@ -79,6 +79,12 @@ export const config = {
   cookieSecure: (process.env.COOKIE_SECURE || 'auto') as 'auto' | 'always' | 'never',
   sessionCookieDays: envNumber(process.env.SESSION_DAYS, 7),
   maxEventsPerFetch: envNumber(process.env.MAX_EVENTS_PER_FETCH, 50_000),
+  streamDeltaFlushMs: envNumber(process.env.STREAM_DELTA_FLUSH_MS, 120),
+  maxSessionAttachmentBytes:
+    envNumber(process.env.MAX_SESSION_ATTACHMENT_MB, 256) * 1024 * 1024,
+  maxSessionToolImageBytes:
+    envNumber(process.env.MAX_SESSION_TOOL_IMAGE_MB, 256) * 1024 * 1024,
+  fileCheckpointing: envBool(process.env.FILE_CHECKPOINTING, true),
   maxAttachmentBytes: envNumber(process.env.MAX_ATTACHMENT_MB, 10) * 1024 * 1024,
   maxAttachmentsPerMessage: envNumber(process.env.MAX_ATTACHMENTS, 5),
   maxTotalAttachmentBytes: envNumber(process.env.MAX_TOTAL_ATTACHMENT_MB, 20) * 1024 * 1024,

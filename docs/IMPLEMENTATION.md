@@ -192,6 +192,13 @@ CLI 对未拦截命令返回的 assistant 消息可能带 `model: "<synthetic>"`
 - Web 侧只复制 `compact=1` 的可见事件（跳过 token delta），并用 `preserveTs` 保留原时间戳；附件与工具图片按事件引用复制到新会话目录，历史缩略图仍可打开。新会话 meta 沿用 cwd/model/permissionMode，标题为「原标题 (fork)」，`claudeSessionId` 指向新分支。
 - 运行中的会话拒绝 Fork，避免读取正在追加的回合；Fork 不复制 file-history/checkpoint，代码回退仍是独立能力。失败时清理新 Web transcript/index，并尽力删除刚创建的 Claude 分支文件。
 
+### 流式增量、检查点与配额
+
+- `DeltaBatcher` 按 `messageId + kind` 合并 token 增量，默认 120ms 或 4KB 触发；`assistant.message` final、回合结束、停止/异常前强制 flush，保证顺序。对已有 transcript 可用 `npm run compact-transcripts -- --apply` 离线删除已被 final 消息取代的 delta，默认 dry-run 且自动备份。
+- 前端 `ChatAccumulator` 逐事件 apply：delta 只追加目标 assistant 的 `streamingText`，`items` 过滤只在渲染时执行；加载更早历史时 reset + replay。`buildChatItems(events)` 仍保留为批量入口，二者共用同一实现并由单测比较。
+- 新会话默认开启文件检查点；`SessionManager.rewind()` 先 dry-run，再调用 SDK `rewindFiles()` 恢复工作区。回退前要求会话空闲；旧会话若没有检查点会返回明确错误。
+- 附件与工具图片在写入前统计当前会话 sidecar 总量，分别受 `MAX_SESSION_ATTACHMENT_MB` / `MAX_SESSION_TOOL_IMAGE_MB` 约束；工具图片超限只跳过新图片，不破坏 tool result。
+
 ## 3. 关闭页面为什么不停止后台
 
 这是架构红线：**WebSocket 连接只是订阅，不是任务宿主。**

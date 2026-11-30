@@ -33,6 +33,7 @@ Claude Code 的交互通常发生在终端或 IDE 里。离开电脑、想用手
 - 支持多个工作区，可以扫描并续聊本机已有的 Claude Code / VS Code 会话。
 - 历史按可渲染事件分页，滚到顶部自动加载更早的消息。
 - 从任意一条用户消息或对话末尾创建 Fork 分支；新会话复制可见历史、附件和工具图片，原会话不受影响。
+- 从任意一条用户消息回退工作区文件：先 dry-run 预览文件数/增删行，确认后恢复；需要 `FILE_CHECKPOINTING=1`。
 
 **对话与工具**
 
@@ -207,6 +208,10 @@ systemctl --user restart claude-web
 | `MAX_ATTACHMENTS` | `5` | 单条消息最多附件数 |
 | `MAX_ATTACHMENT_MB` | `10` | 单个附件最大 MB；base64 后约膨胀 1/3 |
 | `MAX_TOTAL_ATTACHMENT_MB` | `20` | 单条消息附件总大小 |
+| `MAX_SESSION_ATTACHMENT_MB` | `256` | 单会话附件总配额（含历史附件） |
+| `MAX_SESSION_TOOL_IMAGE_MB` | `256` | 单会话工具图片总配额；超限只跳过新图片 |
+| `STREAM_DELTA_FLUSH_MS` | `120` | 流式增量合并窗口；越大写盘越少、界面更新越粗 |
+| `FILE_CHECKPOINTING` | `true` | 启用文件检查点，支持“回退代码到此处”；会增加备份占用 |
 | `ALLOWED_ROOTS` | 用户 home | 允许作为工作区的根目录，逗号分隔 |
 | `DEFAULT_WORKSPACE` | 第一个允许根目录 | 新建会话的默认目录（必须在允许范围内） |
 | `DEFAULT_PERMISSION_MODE` | `default` | 新会话默认权限；个人可信设备可用 `bypassPermissions` |
