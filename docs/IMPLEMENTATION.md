@@ -185,6 +185,13 @@ CLI 对未拦截命令返回的 assistant 消息可能带 `model: "<synthetic>"`
 - 会话 stop 或进程异常时，仍未确认的消息写 `user.message.failed`；服务启动时 `SessionManager` 会把 reason 为「服务关闭」的 queued 消息用原事件 id 重发，并写 `user.message.retrying`，前端把同一条气泡改为「服务重启后正在重新发送」，不重复插入一条用户消息。详见 [工具图片与运行中追加](TOOL-IMAGES.md)。
 - `/btw` 在主输入框被前端拦截并转到旁问面板（不是 CLI 命令）；其他 `/命令` 和 Skill 仍按 CLI `system/init` 的 `slash_commands` 原样发送，`/context` 已做端到端验证。
 
+### Fork 会话
+
+- 两个入口：用户消息气泡上的「从此处创建分支」传该消息 id；会话设置里的「复制会话（Fork）」不传分支点，复制到对话末尾。
+- `SessionManager.forkSession()` 调用 SDK `forkSession(source.claudeSessionId, { dir, upToMessageId?, title })`。SDK 复制 Claude transcript、重映射所有消息 UUID，返回可 `resume` 的新 sessionId；`upToMessageId` 是包含式切片，因此 Fork 后的 Claude 上下文停在选中的用户消息。
+- Web 侧只复制 `compact=1` 的可见事件（跳过 token delta），并用 `preserveTs` 保留原时间戳；附件与工具图片按事件引用复制到新会话目录，历史缩略图仍可打开。新会话 meta 沿用 cwd/model/permissionMode，标题为「原标题 (fork)」，`claudeSessionId` 指向新分支。
+- 运行中的会话拒绝 Fork，避免读取正在追加的回合；Fork 不复制 file-history/checkpoint，代码回退仍是独立能力。失败时清理新 Web transcript/index，并尽力删除刚创建的 Claude 分支文件。
+
 ## 3. 关闭页面为什么不停止后台
 
 这是架构红线：**WebSocket 连接只是订阅，不是任务宿主。**

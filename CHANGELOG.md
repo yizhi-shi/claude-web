@@ -1,7 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.14.1 — 2026-11-30
 
+- Added VSCode-style conversation forks. A user message offers “Fork conversation from here”, and session settings offer a full “Fork conversation”. The server calls the Agent SDK’s `forkSession()` to create a new Claude branch with remapped UUIDs, copies the visible Web history (token deltas excluded, original timestamps kept), referenced attachments and tool-result images, and points the new Web session at the forked Claude session. Forking a running session is rejected; file-history/checkpoint rewind remains a separate roadmap item.
+- Large-session reads no longer parse the whole transcript. Latest pages, “load earlier”, WebSocket attach and `lastSeq` now read backwards from the end of the JSONL in 1 MB chunks and skip `assistant.delta` lines before JSON parsing. On the local 91.7 MB / 489,561-event session: latest 240 events 1,007 ms → 72 ms, attach 927 ms → 4 ms, load-earlier 864 ms → 94 ms, first `lastSeq` 467 ms → 0.9 ms. The append-only transcript format and all pagination semantics are unchanged.
+- Upgraded `@fastify/static` from 8.3.0 to 11.0.0, clearing the path-traversal/route-guard advisories and the bundled glob/minimatch advisories; `npm audit --omit=dev` now reports zero vulnerabilities. Upgraded the Agent SDK to 0.3.332, whose bundled CLI is 2.1.332.
+- `scripts/check-upstream.mjs` now reports the PATH CLI, `CLAUDE_BIN`, the SDK version and the SDK-bundled CLI version. This makes it explicit that the runtime uses the bundled CLI unless `CLAUDE_BIN` is set; README and `.env.example` were corrected accordingly.
+- Added `node:test` coverage for transcript tail reads (pagination parity, torn lines, UTF-8 chunk boundaries, preserved fork timestamps) and for the fork pipeline (visible history, attachments, tool images, partial/full forks). CI now runs `npm test`, and a weekly Dependabot npm update job was added.
 - Reworked the public documentation into a more conventional open-source shape: a shorter bilingual README with grouped features, FAQ and security guidance; clearer SECURITY and CONTRIBUTING documents; a paired Chinese/English documentation index (`docs/README.md` / `docs/README.en.md`); and removal of internal-sounding repository-hygiene phrasing from user-facing docs.
 
 ## 0.14.0 — 2026-11-26

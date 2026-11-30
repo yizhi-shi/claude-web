@@ -239,6 +239,43 @@ export class AttachmentStore {
   }
 
   /**
+   * Copy referenced attachments into a forked session. Attachment ids are
+   * random and store-generated, so the same id/file pair is safe to reuse in
+   * the target session. Missing sources are skipped: a fork must not lose its
+   * transcript because one old attachment disappeared from disk.
+   */
+  copyTo(sourceSessionId: string, targetSessionId: string, ids: string[]): number {
+    assertSessionId(sourceSessionId);
+    const targetDir = this.sessionDir(targetSessionId);
+    let copied = 0;
+    for (const id of new Set(ids)) {
+      let meta: StoredAttachment;
+      let sourceFile: string;
+      try {
+        meta = this.readMeta(sourceSessionId, id);
+        sourceFile = this.filePath(sourceSessionId, meta);
+      } catch {
+        continue;
+      }
+      fs.mkdirSync(targetDir, { recursive: true, mode: 0o700 });
+      const targetFile = path.join(targetDir, meta.file);
+      const targetMeta = path.join(targetDir, `${meta.id}.json`);
+      if (!fs.existsSync(targetFile)) {
+        fs.copyFileSync(sourceFile, targetFile);
+        fs.chmodSync(targetFile, 0o600);
+      }
+      if (!fs.existsSync(targetMeta)) {
+        fs.writeFileSync(targetMeta, JSON.stringify(meta, null, 2), {
+          mode: 0o600,
+          flag: 'wx',
+        });
+      }
+      copied += 1;
+    }
+    return copied;
+  }
+
+  /**
    * Resolve client-provided ids into the exact payload the SDK needs. Images
    * become base64 image blocks; small text files are inlined; everything else
    * is referenced by absolute path so Claude can Read it on demand.

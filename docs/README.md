@@ -26,13 +26,13 @@
 | [语音渠道](VOICE-ASR.md) | Gemini、Gemini Live、OpenAI Realtime、OpenAI 分段实时、火山引擎和浏览器识别的实现与取舍 |
 | [中英文界面](I18N.md) | `t()` 字典、语言选择与持久化、服务端错误翻译、双语文档策略 |
 | [UI 布局与交互决策](UI-DESIGN.md) | 视觉方向、桌面/手机布局、组件职责、面板、输入区、设置页和可访问性 |
-| [VSCode 插件能力对照](FEATURE-PARITY.md) | 与 VSCode Claude Code 插件的能力矩阵，以及升级 CLI/SDK 后的回归清单 |
+| [VSCode 插件能力对照](FEATURE-PARITY.md) | 与 VSCode Claude Code 插件的能力矩阵（含 Fork 会话），以及升级 CLI/SDK 后的回归清单 |
 
 ## 项目与规划
 
 | 文档 | 内容 |
 |---|---|
-| [Roadmap](ROADMAP.md) | 已具备的能力、已知限制、后续优先级和产品原则 |
+| [Roadmap](ROADMAP.md) | 已具备的能力（含大会话读取优化与 Fork）、已知限制、后续优先级和产品原则 |
 | [同类项目调研](COMPETITIVE-RESEARCH.md) | 对 claudecodeui、opcode、Kanna、claude-run 等项目的观察，以及明确的取舍 |
 
 ## 按任务查找

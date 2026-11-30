@@ -32,6 +32,7 @@ Claude Code 的交互通常发生在终端或 IDE 里。离开电脑、想用手
 - 会话常驻服务端。刷新页面、关闭标签页或换设备后，运行状态、历史消息、待审批请求和后台任务都会恢复。
 - 支持多个工作区，可以扫描并续聊本机已有的 Claude Code / VS Code 会话。
 - 历史按可渲染事件分页，滚到顶部自动加载更早的消息。
+- 从任意一条用户消息或对话末尾创建 Fork 分支；新会话复制可见历史、附件和工具图片，原会话不受影响。
 
 **对话与工具**
 
@@ -218,7 +219,7 @@ systemctl --user restart claude-web
 | `ACCOUNT_LOCK_MINUTES` | `60` | 锁定分钟数 |
 | `SESSION_DAYS` | `7` | 登录 Cookie 有效天数 |
 | `COOKIE_SECURE` | `auto` | `auto` / `always` / `never`；公网 HTTPS 建议 `always` |
-| `CLAUDE_BIN` | `PATH` 中的 `claude` | CLI 绝对路径（systemd 环境建议显式设置） |
+| `CLAUDE_BIN` | SDK 内置 CLI | 设置后改用指定的 CLI 绝对路径（systemd 环境建议显式设置并核对 `npm run upstream`） |
 | `TRUST_PROXY` | `true` | 反向代理下取真实客户端 IP |
 | `MAIL_ENV_FILE` | `./data/mail.env` | SMTP 凭据回退文件；设置页保存的 `data/mail.json` 优先。两个文件都应为 0600 |
 | `VOICE_PROXY_URL` | 空 | 可选的语音 HTTP 出口代理，不配置则直连 |

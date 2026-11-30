@@ -56,6 +56,7 @@ const pendingQuestion = ref<PendingQuestionView | null>(null);
 const pendingPlan = ref<PendingPlanView | null>(null);
 const questionBusy = ref(false);
 const planBusy = ref(false);
+const forking = ref(false);
 const resolvedQuestions = new Set<string>();
 const resolvedPlans = new Set<string>();
 const draft = ref('');
@@ -799,6 +800,26 @@ async function loadEarlier(): Promise<void> {
     toast(err instanceof ApiError ? translateServerMessage(err.message) : t('加载历史失败'), 'error');
   } finally {
     loadingEarlier.value = false;
+  }
+}
+
+async function forkFromMessage(messageId?: string): Promise<void> {
+  if (forking.value) return;
+  if (!state.value?.claudeSessionId) {
+    toast(t('会话还没有可复制的 Claude 记录'), 'error');
+    return;
+  }
+  forking.value = true;
+  try {
+    const forked = await api.forkSession(sessionId.value, messageId);
+    settingsOpen.value = false;
+    toast(t('已创建分支会话'), 'info');
+    await refreshSessions();
+    await router.push(`/s/${forked.id}`);
+  } catch (err) {
+    toast(err instanceof ApiError ? translateServerMessage(err.message) : t('创建分支失败'), 'error');
+  } finally {
+    forking.value = false;
   }
 }
 
@@ -1918,6 +1939,8 @@ onUnmounted(() => {
             :key="item.key"
             :item="item"
             :session-id="sessionId"
+            :fork-disabled="running || forking"
+            @fork="forkFromMessage"
           />
           <div class="thread-bottom" />
         </div>
@@ -2392,6 +2415,19 @@ onUnmounted(() => {
           </template>
           <p v-else class="popover-note">暂无上下文数据；发送一条消息后再查看。</p>
 
+          <div class="popover-sep" />
+          <button
+            class="btn ghost block"
+            :disabled="forking || running || !state?.claudeSessionId"
+            @click="forkFromMessage()"
+          >
+            <span v-if="forking" class="spinner tiny" />
+            <Icon v-else name="gitBranch" :size="14" />
+            {{ t('复制会话（Fork）') }}
+          </button>
+          <p class="popover-note">
+            {{ t('从当前对话末尾创建一个独立分支，原会话不受影响。') }}
+          </p>
           <div class="popover-sep" />
           <button class="btn ghost danger-text block" @click="stopRuntime">结束后台进程</button>
           <p class="popover-note">

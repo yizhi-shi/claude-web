@@ -200,6 +200,11 @@ export const api = {
       body: JSON.stringify({ resume: id }),
     }),
   session: (id: string) => request<SessionRuntimeState>(`/api/sessions/${encodeURIComponent(id)}`),
+  forkSession: (id: string, upToMessageId?: string) =>
+    request<SessionRuntimeState>(`/api/sessions/${encodeURIComponent(id)}/fork`, {
+      method: 'POST',
+      body: JSON.stringify(upToMessageId ? { upToMessageId } : {}),
+    }),
   events: (
     id: string,
     after = 0,

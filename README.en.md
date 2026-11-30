@@ -32,6 +32,7 @@ It is not a browser terminal or a full IDE. The goal is to make Claude Code sess
 - Sessions stay alive on the server. Refresh the page, close the tab or switch devices, and the running state, history, pending approvals and background tasks come back.
 - Multiple workspaces, plus scanning and resuming existing Claude Code / VS Code sessions on the same machine.
 - History is paginated by renderable events; scrolling to the top loads earlier messages.
+- Fork a conversation from any user message or from the end; the new session copies visible history, attachments and tool images while the original stays untouched.
 
 **Chat and tools**
 
@@ -218,7 +219,7 @@ Acceptance: health returns ok, the service is active, port 8010 is listening, an
 | `ACCOUNT_LOCK_MINUTES` | `60` | Lockout duration in minutes |
 | `SESSION_DAYS` | `7` | Login cookie lifetime in days |
 | `COOKIE_SECURE` | `auto` | `auto` / `always` / `never`; use `always` for public HTTPS |
-| `CLAUDE_BIN` | `claude` on `PATH` | Absolute path to the CLI (recommended for systemd) |
+| `CLAUDE_BIN` | CLI bundled with the SDK | Use this absolute CLI path when set (recommended for systemd; verify with `npm run upstream`) |
 | `TRUST_PROXY` | `true` | Read the real client IP behind a reverse proxy |
 | `MAIL_ENV_FILE` | `./data/mail.env` | SMTP credential fallback; `data/mail.json` saved from Settings takes precedence. Both files should be 0600 |
 | `VOICE_PROXY_URL` | empty | Optional HTTP egress proxy for voice requests; direct when unset |

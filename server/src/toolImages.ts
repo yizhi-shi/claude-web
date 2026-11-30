@@ -131,4 +131,37 @@ export class ToolImageStore {
     if (!fs.existsSync(file)) throw new HttpError(404, '图片文件不存在');
     return { meta, file, size: fs.statSync(file).size };
   }
+
+  /** Copy referenced tool-result images into a forked session. */
+  copyTo(sourceSessionId: string, targetSessionId: string, ids: string[]): number {
+    this.sessionDir(sourceSessionId);
+    const targetDir = this.sessionDir(targetSessionId);
+    let copied = 0;
+    for (const id of new Set(ids)) {
+      let meta: StoredToolImage;
+      let sourceFile: string;
+      try {
+        const read = this.read(sourceSessionId, id);
+        meta = read.meta;
+        sourceFile = read.file;
+      } catch {
+        continue;
+      }
+      fs.mkdirSync(targetDir, { recursive: true, mode: 0o700 });
+      const targetFile = path.join(targetDir, meta.file);
+      const targetMeta = path.join(targetDir, `${meta.id}.json`);
+      if (!fs.existsSync(targetFile)) {
+        fs.copyFileSync(sourceFile, targetFile);
+        fs.chmodSync(targetFile, 0o600);
+      }
+      if (!fs.existsSync(targetMeta)) {
+        fs.writeFileSync(targetMeta, JSON.stringify(meta, null, 2), {
+          mode: 0o600,
+          flag: 'wx',
+        });
+      }
+      copied += 1;
+    }
+    return copied;
+  }
 }

@@ -71,6 +71,10 @@ data/
 6. 页面刷新：读取最近 240 条事件 + 附着；`lastSeq` 之后的增量由服务端回放。
 7. 回合结束：状态 idle，30 分钟后空闲休眠；再次发送自动 `resume`。
 
+## Fork 会话
+
+`POST /api/sessions/:id/fork` 调用 Agent SDK 顶层 `forkSession(sessionId, { dir, upToMessageId, title })`。SDK 新建 Claude session 文件并重映射消息 UUID；服务端把源会话的可见历史（跳过 `assistant.delta`，保留原时间戳）、被引用的附件与工具图片复制到新 Web 会话，并把新 meta 的 `claudeSessionId` 指向分支。`upToMessageId` 来自用户消息事件 id；发给 SDK 的消息使用同一 UUID，因此可以直接作为分支点。运行中的会话拒绝 Fork，避免复制半写回合。Fork 不复制 file-history/checkpoint，代码回退能力仍独立规划。
+
 ## 事件模型
 
 UI 只消费稳定事件，不直接解析 SDK 原始消息：

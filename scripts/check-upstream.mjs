@@ -58,21 +58,36 @@ function readExtensionVersions() {
   return found;
 }
 
-function findSdkVersion() {
+function findSdkFile(name) {
   const candidates = [
-    path.join(process.cwd(), 'node_modules', '@anthropic-ai', 'claude-agent-sdk', 'package.json'),
-    path.join(process.cwd(), '..', 'node_modules', '@anthropic-ai', 'claude-agent-sdk', 'package.json'),
+    path.join(process.cwd(), 'node_modules', '@anthropic-ai', 'claude-agent-sdk', name),
+    path.join(process.cwd(), '..', 'node_modules', '@anthropic-ai', 'claude-agent-sdk', name),
   ];
   for (const file of candidates) {
-    const pkg = readJson(file);
-    if (pkg?.version) return pkg.version;
+    if (fs.existsSync(file)) return file;
   }
-  return 'not installed';
+  return null;
+}
+
+function findSdkVersion() {
+  const file = findSdkFile('package.json');
+  return (file && readJson(file)?.version) || 'not installed';
+}
+
+/**
+ * The runtime uses the CLI bundled inside the Agent SDK unless CLAUDE_BIN is
+ * set, so the PATH `claude` version is not necessarily the one serving chats.
+ */
+function findSdkBundledCli() {
+  const file = findSdkFile('manifest.json');
+  return (file && readJson(file)?.version) || 'unknown';
 }
 
 const report = {
   cli: readCliVersion(),
+  claudeBin: process.env.CLAUDE_BIN || null,
   sdk: findSdkVersion(),
+  sdkBundledCli: findSdkBundledCli(),
   vscodeExtensions: readExtensionVersions(),
   featureParityDoc: fs.existsSync(path.join(process.cwd(), 'docs', 'FEATURE-PARITY.md')),
   checkedAt: new Date().toISOString(),

@@ -2117,6 +2117,46 @@ pre {
   color: var(--danger);
 }
 
+.user-fork-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+  padding: 2px 5px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.4;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.12s ease, color 0.12s ease;
+}
+
+.msg-user:hover .user-fork-btn,
+.user-fork-btn:focus-visible {
+  opacity: 1;
+}
+
+.user-fork-btn:hover:not(:disabled) {
+  color: var(--text);
+}
+
+.user-fork-btn:disabled {
+  cursor: default;
+}
+
+.msg-user:hover .user-fork-btn:disabled {
+  opacity: 0.55;
+}
+
+@media (hover: none) {
+  .user-fork-btn {
+    opacity: 1;
+  }
+}
+
 .user-attachments {
   display: flex;
   flex-wrap: wrap;

@@ -1,8 +1,8 @@
 # VSCode Claude Code 插件能力对照
 
 > 状态: current
-> 最后核对: 2026-11-25
-> 事实源: 本机 `anthropic.claude-code` 插件 2.1.330、CLI 2.1.330、Agent SDK 0.3.330
+> 最后核对: 2026-11-30
+> 事实源: 本机 `anthropic.claude-code` 插件 2.1.332、CLI 2.1.332、Agent SDK 0.3.332（内置 CLI 2.1.332）
 > 关联: [架构](ARCHITECTURE.md) · [Roadmap](ROADMAP.md)
 
 ## 对照表
@@ -16,6 +16,7 @@
 | 权限审批 | ✅ | ✅ | 允许一次 / 本次会话 / 拒绝；超时拒绝 |
 | 权限模式切换 | ✅ | ✅ | default / acceptEdits / plan / auto / dontAsk / bypass |
 | 会话历史与续聊 | ✅ | ✅ | 扫描 `~/.claude/projects`，`resume` |
+| Fork 会话 | ✅ | ✅ | 用户消息「从此处创建分支」与会话设置「复制会话」；SDK `forkSession` 新建 Claude 分支并重映射 UUID，复制可见历史/附件/工具图片；运行中拒绝。不复制 file-history/checkpoint |
 | 历史分页 / 加载更早 | ✅ | ✅ | 消息级分页（`compact=1` 过滤 token delta）；滚到顶部自动加载，按钮兜底 |
 | 运行中追加消息 | ✅ | ✅ | 立即显示并标记「已追加到当前会话」；CLI 回显 uuid 即确认，可在当前回合工具轮次间折入；服务重启自动重发关服时未确认的消息 |
 | 工具结果图片预览 | ✅ | ✅ | Read/截图等工具返回的 image block 落盘到 `data/tool-images`；工具卡缩略图 + 页内 lightbox + 新标签打开；需登录 |

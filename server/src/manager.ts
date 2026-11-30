@@ -1,3 +1,7 @@
+import {
+  deleteSession as deleteClaudeSession,
+  forkSession as forkClaudeSession,
+} from '@anthropic-ai/claude-agent-sdk';
 import { AttachmentStore, type ResolvedAttachment } from './attachments.js';
 import { config } from './config.js';
 import {
@@ -28,7 +32,9 @@ import type {
   SessionSummary,
   UiEvent,
 } from './types.js';
-import { HttpError, nowIso, randomId } from './util.js';
+import { HttpError, errorMessage, nowIso, randomId } from './util.js';
+
+const FORK_MAX_HISTORY_EVENTS = 1_000_000;
 
 const MODES: PermissionMode[] = [
   'default',
@@ -309,6 +315,111 @@ export class SessionManager {
     const meta = await this.ensureTranscript(id);
     await this.ensureRuntime(id);
     return meta;
+  }
+
+  /**
+   * Fork a conversation at its end, or just after one of its user messages.
+   * The SDK creates a new Claude session with fresh UUIDs; the new Web session
+   * gets the visible history (token deltas excluded), referenced attachments
+   * and tool-result images, and then resumes the Claude fork on first open.
+   */
+  async forkSession(id: string, upToMessageId?: string): Promise<SessionMeta> {
+    const source = await this.ensureTranscript(id);
+    if (!source.claudeSessionId) {
+      throw new HttpError(409, '会话还没有可复制的 Claude 记录');
+    }
+    const status = this.runtime(id)?.getState().status;
+    if (status === 'running' || status === 'waiting_permission') {
+      throw new HttpError(409, '会话运行中，请先停止后再创建分支');
+    }
+    const cwd = validateCwd(source.cwd);
+
+    const visible = this.transcript.readWindow(id, {
+      tail: true,
+      limit: FORK_MAX_HISTORY_EVENTS,
+      compact: true,
+    });
+    if (visible.length >= FORK_MAX_HISTORY_EVENTS) {
+      throw new HttpError(413, '会话历史过大，暂不支持创建分支');
+    }
+
+    let boundary = visible.at(-1)?.seq ?? 0;
+    let upTo: string | undefined;
+    if (upToMessageId) {
+      const target = visible.find(
+        (event): event is Extract<UiEvent, { type: 'user.message' }> =>
+          event.type === 'user.message' && event.id === upToMessageId,
+      );
+      if (!target) throw new HttpError(404, '找不到要分叉的消息');
+      boundary = target.seq;
+      upTo = target.id;
+    }
+
+    const history =
+      boundary === (visible.at(-1)?.seq ?? 0)
+        ? visible
+        : this.transcript.readWindow(id, {
+            before: boundary + 1,
+            tail: true,
+            limit: FORK_MAX_HISTORY_EVENTS,
+            compact: true,
+          });
+    if (history.length >= FORK_MAX_HISTORY_EVENTS) {
+      throw new HttpError(413, '会话历史过大，暂不支持创建分支');
+    }
+    const last = history.at(-1);
+    if (upTo) {
+      if (!last || last.type !== 'user.message' || last.id !== upTo) {
+        throw new HttpError(409, '无法从该消息创建分支');
+      }
+    }
+
+    const attachmentIds = new Set<string>();
+    const toolImageIds = new Set<string>();
+    for (const event of history) {
+      if (event.type === 'user.message') {
+        for (const attachment of event.attachments ?? []) attachmentIds.add(attachment.id);
+      } else if (event.type === 'tool.result') {
+        for (const image of event.images ?? []) toolImageIds.add(image.id);
+      }
+    }
+
+    const sourceTitle = source.title?.trim() || '会话';
+    const title = `${sourceTitle} (fork)`;
+    const newId = randomId();
+    let forked: Awaited<ReturnType<typeof forkClaudeSession>>;
+    try {
+      forked = await forkClaudeSession(source.claudeSessionId, {
+        dir: cwd,
+        ...(upTo ? { upToMessageId: upTo } : {}),
+        title,
+      });
+    } catch (error) {
+      throw new HttpError(409, `创建 Claude 分支失败：${errorMessage(error)}`);
+    }
+
+    try {
+      this.attachments.copyTo(id, newId, [...attachmentIds]);
+      this.toolImages.copyTo(id, newId, [...toolImageIds]);
+      this.transcript.appendMany(newId, history, { preserveTs: true });
+      const meta: SessionMeta = {
+        id: newId,
+        claudeSessionId: forked.sessionId,
+        cwd,
+        title,
+        model: source.model,
+        permissionMode: source.permissionMode,
+        createdAt: nowIso(),
+        updatedAt: nowIso(),
+        status: 'idle',
+      };
+      return this.index.upsert(meta);
+    } catch (error) {
+      this.transcript.remove(newId);
+      this.index.remove(newId);
+      void deleteClaudeSession(forked.sessionId, { dir: cwd }).catch(() => undefined);
+      throw error;
+    }
   }
 
   async send(id: string, text: string, attachmentIds: string[] = []): Promise<void> {

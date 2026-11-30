@@ -26,13 +26,13 @@ This page is the English index for the project documentation. The entry document
 | [Voice recognition](VOICE-ASR.md) | Gemini, Gemini Live, OpenAI Realtime, OpenAI segmented live, Volcengine and browser recognition, with implementation notes and trade-offs |
 | [Chinese/English UI](I18N.md) | The `t()` dictionary, language selection and persistence, server-error translation and the bilingual documentation policy |
 | [UI design and interaction](UI-DESIGN.md) | Visual direction, desktop/mobile layout, component responsibilities, panels, composer, settings and accessibility |
-| [VS Code extension feature parity](FEATURE-PARITY.md) | Capability comparison with the VS Code Claude Code extension and the regression checklist after CLI/SDK upgrades |
+| [VS Code extension feature parity](FEATURE-PARITY.md) | Capability comparison with the VS Code Claude Code extension (including conversation forks) and the regression checklist after CLI/SDK upgrades |
 
 ## Project and planning
 
 | Document | Contents |
 |---|---|
-| [Roadmap](ROADMAP.md) | What is already available, known limitations, next priorities and product principles |
+| [Roadmap](ROADMAP.md) | What is already available (including large-session reads and conversation forks), known limitations, next priorities and product principles |
 | [Competitive research](COMPETITIVE-RESEARCH.md) | Observations from claudecodeui, opcode, Kanna, claude-run and similar projects, plus the trade-offs this project accepts |
 
 ## Find a document by task
