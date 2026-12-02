@@ -127,8 +127,14 @@ function categoryWidth(tokens: number | undefined): string {
         <template v-if="tab === 'model'">
           <div class="popover-current">
             <span class="mini-label">{{ t('当前模型') }}</span>
-            <code>{{ state?.model || t('默认模型') }}</code>
+            <code>{{ state?.model || appConfig?.models.configured || appConfig?.models.resolved || t('默认模型') }}</code>
           </div>
+          <p v-if="appConfig?.models.configured" class="popover-note">
+            {{ t('设置：{model}', { model: appConfig.models.configured }) }}
+            <template v-if="appConfig.models.resolved && appConfig.models.resolved !== appConfig.models.configured">
+              → {{ appConfig.models.resolved }}
+            </template>
+          </p>
           <div class="model-grid">
             <button
               v-for="preset in modelPresets"

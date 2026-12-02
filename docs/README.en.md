@@ -25,7 +25,7 @@ This page is the English index for the project documentation. The entry document
 | [Release packaging and updates](UPDATER.md) | Release bundles, Ed25519 signing, version directories and the `current` symlink, the standalone updater and rollback |
 | [Voice recognition](VOICE-ASR.md) | Gemini, Gemini Live, OpenAI Realtime, OpenAI segmented live, Volcengine and browser recognition, with implementation notes and trade-offs |
 | [Chinese/English UI](I18N.md) | The `t()` dictionary, language selection and persistence, server-error translation and the bilingual documentation policy |
-| [UI design and interaction](UI-DESIGN.md) | Visual direction, desktop/mobile layout, component responsibilities, panels, composer, settings and accessibility |
+| [UI design and interaction](UI-DESIGN.md) | Visual direction, desktop/mobile layout, component responsibilities, the resizable side-question panel, composer, settings and accessibility |
 | [VS Code extension feature parity](FEATURE-PARITY.md) | Capability comparison with the VS Code Claude Code extension (including conversation forks and code rewind) and the regression checklist after CLI/SDK upgrades |
 
 ## Project and planning

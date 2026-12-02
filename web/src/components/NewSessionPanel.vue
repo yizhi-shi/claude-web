@@ -41,6 +41,7 @@ const pathReady = computed(
 
 const modes = computed(() => appConfig.value?.permissionModes ?? []);
 const currentModel = computed(() => appConfig.value?.models.current ?? '');
+const resolvedModel = computed(() => appConfig.value?.models.resolved ?? '');
 const customModel = computed(() => appConfig.value?.models.custom ?? '');
 const customModelName = computed(() => appConfig.value?.models.customName ?? '');
 
@@ -360,6 +361,7 @@ onMounted(async () => {
       />
       <datalist id="model-options">
         <option v-if="currentModel" :value="currentModel" />
+        <option v-if="resolvedModel && resolvedModel !== currentModel" :value="resolvedModel" />
         <option v-if="customModel" :value="customModel">{{ customModelName }}</option>
       </datalist>
     </label>

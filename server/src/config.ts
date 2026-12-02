@@ -144,7 +144,10 @@ export function ensureDataDirs(): void {
  * environment override the file.
  */
 export function loadClaudeSettingsEnv(): void {
-  const settingsPath = path.join(os.homedir(), '.claude', 'settings.json');
+  const configDir = process.env.CLAUDE_CONFIG_DIR
+    ? path.resolve(process.env.CLAUDE_CONFIG_DIR)
+    : path.join(os.homedir(), '.claude');
+  const settingsPath = path.join(configDir, 'settings.json');
   try {
     const parsed = JSON.parse(fs.readFileSync(settingsPath, 'utf8')) as {
       env?: Record<string, unknown>;

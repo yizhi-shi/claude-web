@@ -39,6 +39,9 @@ let livePending: ArrayBuffer[] = [];
 let livePendingBytes = 0;
 let liveStopRequested = false;
 let liveFinalReceived = false;
+let discardSegment = false;
+let browserCancelled = false;
+let transcribeToken = 0;
 
 const activeProvider = computed<VoiceProviderId>(() => config.value?.active ?? 'gemini');
 const active = computed(() => config.value?.providers[activeProvider.value]);
@@ -93,6 +96,7 @@ function micBlockedReason(): string | null {
 }
 
 async function transcribeBlob(blob: Blob): Promise<void> {
+  const token = ++transcribeToken;
   if (blob.size < 800) {
     toast(t('录音太短，请多说一会儿'), 'info');
     return;
@@ -109,6 +113,7 @@ async function transcribeBlob(blob: Blob): Promise<void> {
       mimeType,
       language: active.value?.language,
     });
+    if (token !== transcribeToken) return;
     if (result.text.trim()) emit('text', result.text.trim());
     else toast(t('没有识别到语音内容'), 'info');
   } catch (err) {
@@ -120,6 +125,7 @@ async function transcribeBlob(blob: Blob): Promise<void> {
 
 async function startSegment(): Promise<void> {
   if (starting.value || recording.value) return;
+  discardSegment = false;
   starting.value = true;
   try {
     const blocked = micBlockedReason();
@@ -157,7 +163,11 @@ async function startSegment(): Promise<void> {
       stream = null;
       recorder = null;
       recording.value = false;
-      if (disposed) return;
+      if (disposed || discardSegment) {
+        discardSegment = false;
+        emit('end');
+        return;
+      }
       const blob = new Blob(chunks, { type: rec.mimeType || 'audio/webm' });
       void transcribeBlob(blob).finally(() => emit('end'));
     };
@@ -496,7 +506,9 @@ function startBrowserRecognition(): void {
   recognition.continuous = true;
   recognition.interimResults = true;
   browserFinalText = '';
+  browserCancelled = false;
   recognition.onresult = (event: unknown) => {
+    if (browserCancelled) return;
     const result = event as {
       resultIndex: number;
       results: ArrayLike<{ isFinal: boolean; 0: { transcript: string } }>;
@@ -512,6 +524,11 @@ function startBrowserRecognition(): void {
     if (combined) emit('partial', combined);
   };
   recognition.onerror = () => {
+    if (browserCancelled) {
+      recording.value = false;
+      browserRecognition = null;
+      return;
+    }
     toast(t('浏览器语音识别失败，请检查麦克风权限'), 'error', 4200);
     if (browserFinalText.trim()) emit('text', browserFinalText.trim());
     recording.value = false;
@@ -636,9 +653,71 @@ function stopAll(): void {
   starting.value = false;
 }
 
+/**
+ * Stop dictation immediately and discard its in-flight transcript. Used when
+ * the user sends a message: the composer text at send time is what they meant
+ * to send, and a late partial/final must not modify the sent text or the next
+ * draft.
+ */
+function cancelDictation(): void {
+  const active =
+    recording.value ||
+    busy.value ||
+    starting.value ||
+    !!recorder ||
+    !!liveSocket ||
+    !!browserRecognition;
+  if (!active) return;
+  clearLiveTimer();
+  transcribeToken += 1;
+
+  if (recorder) {
+    discardSegment = true;
+    try {
+      if (recorder.state !== 'inactive') recorder.stop();
+    } catch {
+      recorder = null;
+    }
+    recording.value = false;
+  }
+
+  if (liveSocket) {
+    liveStopRequested = true;
+    liveFinalReceived = true;
+    cancelLive();
+  }
+
+  if (browserRecognition) {
+    browserCancelled = true;
+    recording.value = false;
+    try {
+      browserRecognition.stop();
+    } catch {
+      // ignore
+    }
+    browserRecognition = null;
+    browserFinalText = '';
+    liveStarted = false;
+  }
+
+  cleanupLiveAudio();
+  liveAudioActive = false;
+  livePending = [];
+  livePendingBytes = 0;
+  recording.value = false;
+  busy.value = false;
+  starting.value = false;
+  // Segment/browser cancellation do not pass through finishLive; close the
+  // parent's voice-edit anchor once. finishVoiceEdit is idempotent.
+  emit('end');
+}
+
+defineExpose({ cancel: cancelDictation });
+
 onMounted(() => void loadConfig());
 onUnmounted(() => {
   disposed = true;
+  transcribeToken += 1;
   stopAll();
 });
 </script>

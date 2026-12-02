@@ -52,7 +52,7 @@ node scripts/update/claude-web-update.mjs status   # 独立更新器状态
 
 - `server/src/index.ts`：Fastify 装配（cookie、WebSocket、静态资源），创建 `SessionIndex`、`TranscriptStore`、`AttachmentStore` 和 `SessionManager`。
 - `SessionManager`（`manager.ts`）：Web 会话索引与运行时生命周期；一个 Web 会话对应一个 `ClaudeRuntime`。会话可 `resume` 已有 Claude session，历史由 `importHistory.ts` 从 `~/.claude/projects/*.jsonl` 归一化导入。
-- `ClaudeRuntime`（`runtime.ts`）：核心。每会话一个 SDK `query()`，使用 **流式输入** 的 async iterable 持续接收用户消息；把 SDK 原始消息归一化为稳定的 UI 事件；维护 `status`、活动工具、后台 task、context usage、费用、待审批/待回答/待确认计划。
+- `ClaudeRuntime`（`runtime.ts`）：核心。每会话一个 SDK `query()`，使用 **流式输入** 的 async iterable 持续接收用户消息；把 SDK 原始消息归一化为稳定的 UI 事件；维护 `status`、活动工具、后台 task、context usage、费用、待审批/待回答/待确认计划。默认模型来自 `claudeSettings.ts` 读取的 settings 顶层 `model`，runtime 启动时显式传给 CLI（否则 `ANTHROPIC_MODEL` 会覆盖 settings）；只有用户显式新建/切换才写 `SessionMeta.model`。
 - 权限：SDK `canUseTool` 回调把审批请求发给前端并挂起 Promise。`bypassPermissions` 不能直接作为 CLI flag（root 会拒绝），实现是 CLI 用 `default` 启动、回调立即 allow。`AskUserQuestion` / `ExitPlanMode` 走原生问答/计划面板，不因 bypass 跳过。
 - 事件持久化：`transcript.ts` 每会话追加一个 JSONL；`ws.ts` 在 attach 时发 snapshot + `lastSeq` 之后的回放。历史查询用 `compact=1` 跳过 `assistant.delta`，但实时 WS 仍保留增量以重建流式内容。
 - 排队消息：运行中发送的 `user.message` 立即进 transcript 并带 `queued`；回合边界发 `user.message.delivered`，停止/异常时发 `user.message.failed`。

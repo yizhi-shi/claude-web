@@ -9,6 +9,8 @@ defineProps<{
   status: string;
   state: SessionRuntimeState | null;
   modeLabel: string;
+  modelLabel: string;
+  modelTitle: string;
   contextPercent: number;
   contextTitle: string;
   sideOpen: boolean;
@@ -51,7 +53,7 @@ const emit = defineEmits<{
         <span class="context-bar"><span :style="{ width: `${Math.min(100, contextPercent)}%` }" /></span>
         <span>{{ contextPercent }}%</span>
       </div>
-      <span class="meta-chip">{{ state?.model || t('默认模型') }}</span>
+      <span class="meta-chip" :title="modelTitle">{{ modelLabel }}</span>
       <span
         class="meta-chip mode"
         :class="{ danger: state?.permissionMode === 'bypassPermissions' }"

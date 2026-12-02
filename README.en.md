@@ -31,6 +31,7 @@ It is not a browser terminal or a full IDE. The goal is to make Claude Code sess
 
 - Sessions stay alive on the server. Refresh the page, close the tab or switch devices, and the running state, history, pending approvals and background tasks come back.
 - Multiple workspaces, plus scanning and resuming existing Claude Code / VS Code sessions on the same machine.
+- Rename a session directly in the sidebar, or enter manage mode to select all/individual sessions and delete them in bulk. Deletion removes Web chat history, attachments and tool images only; the original Claude session files under `~/.claude/projects` are kept.
 - History is paginated by renderable events; scrolling to the top loads earlier messages.
 - Fork a conversation from any user message or from the end; the new session copies visible history, attachments and tool images while the original stays untouched.
 - Rewind workspace files to any user message: a dry-run preview shows files/insertions/deletions before applying; requires `FILE_CHECKPOINTING=1`.
@@ -49,7 +50,7 @@ It is not a browser terminal or a full IDE. The goal is to make Claude Code sess
 - `/` command and skill menu, `@` file references.
 - Paste, drag or pick files. Images go to the model as image blocks, small text files are inlined, and other files are passed by absolute path.
 - Voice input through Gemini, OpenAI-compatible services, Volcengine or the browser, with whole-utterance transcription and real-time streaming.
-- `/btw` side questions: ask something mid-task without interrupting the main conversation or writing to its history.
+- `/btw` side questions: ask something mid-task without interrupting the main conversation or writing to its history. The panel resizes vertically and horizontally, remembers its size, and stays full-width on phones.
 
 **Interface and deployment**
 
@@ -233,13 +234,15 @@ Acceptance: health returns ok, the service is active, port 8010 is listening, an
 | `GEMINI_LIVE_MODEL` | `gemini-3.5-transcribe-live` | Live model |
 | `LOG_LEVEL` | `info` | Server log level |
 
+The default model comes from the top-level `model` in `~/.claude/settings.json`, with project `.claude/settings.json` and `settings.local.json` taking precedence. Aliases `haiku` / `sonnet` / `opus` resolve through `ANTHROPIC_DEFAULT_*_MODEL`. Web sessions pass that setting to the CLI explicitly so `ANTHROPIC_MODEL` cannot silently override it; changes take effect after refreshing the page, without restarting the service. `/api/config`, the chat model chip, Settings and the new-session form show the configured value and the resolved model.
+
 Workspaces can be extended under Settings → Workspace directories, where you can add extra directories and choose the default; new sessions can also create folders directly. See [`.env.example`](.env.example) for the full list.
 
 `bypassPermissions` is not passed to the CLI directly: because the CLI refuses `--dangerously-skip-permissions` as root, the console starts in `default` mode and approves requests from `canUseTool`. Tool calls are still recorded.
 
 ### Voice input
 
-Choose a provider and enter its key under Settings → Voice, then save and make it current. Configuration is shared by desktop and mobile, and the mic button in the composer starts or stops dictation directly. Keys are written only to server-side `data/voice.json` (0600), and the page shows a mask.
+Choose a provider and enter its key under Settings → Voice, then save and make it current. Configuration is shared by desktop and mobile; the mic button in the composer starts or stops dictation directly, and sending a message ends dictation automatically. Keys are written only to server-side `data/voice.json` (0600), and the page shows a mask.
 
 - **Google Gemini**: default model `gemini-3.5-transcribe`. Direct access is rejected in some regions; enable "access through relay" and enter the HTTPS relay root URL and auth header.
 - **OpenAI-compatible**: presets for OpenAI, Groq, SiliconFlow and local faster-whisper; works with any service exposing `/v1/audio/transcriptions`.

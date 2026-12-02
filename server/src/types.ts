@@ -301,12 +301,16 @@ export interface SessionMeta {
   cwd: string;
   title?: string;
   model?: string;
+  /** True only when the model came from a create/switch action, not init. */
+  modelExplicit?: boolean;
   permissionMode: PermissionMode;
   createdAt: string;
   updatedAt: string;
   status: RuntimeStatus | 'new';
   costUsd?: number;
   lastError?: string;
+  /** Tombstone: removed from the Web UI; Claude files are not deleted. */
+  deletedAt?: string;
 }
 
 export interface SessionSummary {

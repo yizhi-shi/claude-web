@@ -157,6 +157,11 @@ export class AttachmentStore {
     return path.join(this.sessionDir(sessionId), `${id}.json`);
   }
 
+  /** Remove all attachment files for a deleted Web session. */
+  removeSession(sessionId: string): void {
+    fs.rmSync(this.sessionDir(sessionId), { recursive: true, force: true });
+  }
+
   /** Total bytes of valid attachment sidecars in one session. */
   usage(sessionId: string): number {
     const dir = this.sessionDir(sessionId);

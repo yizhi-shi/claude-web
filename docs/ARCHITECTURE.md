@@ -45,7 +45,8 @@ data/
 
 | 位置 | 职责 |
 |---|---|
-| `server/src/runtime.ts` | 一个会话一个运行时：流式输入、消息归一化、`canUseTool`、任务/工具状态、空闲休眠 |
+| `server/src/runtime.ts` | 一个会话一个运行时：流式输入、消息归一化、`canUseTool`、任务/工具状态、空闲休眠、模型默认值选择 |
+| `server/src/claudeSettings.ts` | 按需读取 user/project/local settings，解析顶层 `model` 与 `ANTHROPIC_DEFAULT_*_MODEL` |
 | `server/src/manager.ts` | 运行时生命周期、会话导入、列表、状态合并、并发创建去重、旁问紧凑上下文 |
 | `server/src/transcript.ts` | UI 事件持久化与窗口读取（`after` / `before` / `tail` / `compact`） |
 | `server/src/deltaBatcher.ts` | 合并同消息 token 增量（默认 120ms / 4KB），final 消息前强制 flush |
@@ -75,9 +76,17 @@ data/
 6. 页面刷新：读取最近 240 条事件 + 附着；`lastSeq` 之后的增量由服务端回放。
 7. 回合结束：状态 idle，30 分钟后空闲休眠；再次发送自动 `resume`。
 
+## 会话重命名与删除
+
+`PATCH /api/sessions/:id` 只修改 Web 会话索引里的 `title`；运行中的会话同时调用 `runtime.setTitle()`，下一次 `session.meta` 事件即携带新标题。`POST /api/sessions/delete` 接收 `{ ids }`，逐个停止运行、删除 `data/transcripts/<id>.jsonl`、`data/attachments/<id>/` 与 `data/tool-images/<id>/`，然后写 `deletedAt` 墓碑而不是物理删除索引记录。`listSummaries()` 跳过墓碑，也跳过与之冲突的 Claude 扫描结果，因此已删除的 Claude 来源会话不会再次出现；`ensureTranscript()` / `state()` 对墓碑返回 404。`~/.claude/projects` 下的 Claude 原始 transcript 始终保留，删除只影响 Web 视图层数据。批量删除响应区分 `deleted` 与 `missing`，重复删除是幂等的。
+
 ## Fork 会话
 
 `POST /api/sessions/:id/fork` 调用 Agent SDK 顶层 `forkSession(sessionId, { dir, upToMessageId, title })`。SDK 新建 Claude session 文件并重映射消息 UUID；服务端把源会话的可见历史（跳过 `assistant.delta`，保留原时间戳）、被引用的附件与工具图片复制到新 Web 会话，并把新 meta 的 `claudeSessionId` 指向分支。`upToMessageId` 来自用户消息事件 id；发给 SDK 的消息使用同一 UUID，因此可以直接作为分支点。运行中的会话拒绝 Fork，避免复制半写回合。Fork 不复制 file-history/checkpoint。
+
+## 模型设置
+
+`claudeSettings.ts` 每次按需读取 `~/.claude/settings.json`、项目 `.claude/settings.json` 与 `settings.local.json`（`CLAUDE_CONFIG_DIR` 优先），local > project > user 取顶层 `model`，并把 `haiku` / `sonnet` / `opus` 通过 `ANTHROPIC_DEFAULT_*_MODEL` 解析为实际模型。CLI 内部 `ANTHROPIC_MODEL` 的优先级高于 settings 顶层 `model`，因此 runtime 启动时会把 settings 模型显式传给 query；只有用户新建/切换模型才写入 `SessionMeta.model`（`modelExplicit: true`），init 返回的实际模型只用于状态展示，不落成会话覆盖值。`/api/config` 也走同一个读取器，所以修改 settings 后刷新页面即可生效。
 
 ## 检查点与回退
 

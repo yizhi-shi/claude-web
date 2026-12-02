@@ -62,6 +62,7 @@ const rewindBusy = ref(false);
 const resolvedQuestions = new Set<string>();
 const resolvedPlans = new Set<string>();
 const draft = ref('');
+const voiceControlRef = ref<{ cancel: () => void } | null>(null);
 const messagesEl = ref<HTMLDivElement | null>(null);
 const threadEl = ref<HTMLDivElement | null>(null);
 let threadObserver: ResizeObserver | null = null;
@@ -116,11 +117,17 @@ const sideListRef = ref<HTMLDivElement | null>(null);
 const sideInputRef = ref<HTMLTextAreaElement | null>(null);
 const sidePanelRef = ref<HTMLElement | null>(null);
 const sideHeight = ref<number | null>(null);
+const sideWidth = ref<number | null>(null);
 const sideResizing = ref(false);
 const SIDE_HEIGHT_KEY = 'cw.side.height';
+const SIDE_WIDTH_KEY = 'cw.side.width';
 const SIDE_HEIGHT_MIN = 220;
+const SIDE_WIDTH_MIN = 300;
 let sideDrag: {
+  mode: 'height' | 'width';
+  startX: number;
   startY: number;
+  startWidth: number;
   startHeight: number;
   handle: HTMLElement;
   pointerId: number;
@@ -153,10 +160,49 @@ function persistSideHeight(): void {
   }
 }
 
+function sideWidthMax(): number {
+  if (typeof window === 'undefined') return 960;
+  const available = window.innerWidth - 32;
+  return Math.max(SIDE_WIDTH_MIN, Math.min(Math.round(window.innerWidth * 0.72), 960, available));
+}
+
+function clampSideWidth(value: number): number {
+  return Math.min(sideWidthMax(), Math.max(SIDE_WIDTH_MIN, Math.round(value)));
+}
+
+function readSideWidth(): number | null {
+  try {
+    const raw = Number(window.localStorage.getItem(SIDE_WIDTH_KEY));
+    return Number.isFinite(raw) && raw > 0 ? clampSideWidth(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+function persistSideWidth(): void {
+  try {
+    if (sideWidth.value === null) window.localStorage.removeItem(SIDE_WIDTH_KEY);
+    else window.localStorage.setItem(SIDE_WIDTH_KEY, String(Math.round(sideWidth.value)));
+  } catch {
+    // localStorage can be unavailable in private mode
+  }
+}
+
+function persistSideSize(): void {
+  persistSideHeight();
+  persistSideWidth();
+}
+
 function onSideResizeMove(event: PointerEvent): void {
   if (!sideDrag) return;
-  sideHeight.value = clampSideHeight(
-    sideDrag.startHeight + sideDrag.startY - event.clientY,
+  if (sideDrag.mode === 'height') {
+    sideHeight.value = clampSideHeight(
+      sideDrag.startHeight + sideDrag.startY - event.clientY,
+    );
+    return;
+  }
+  sideWidth.value = clampSideWidth(
+    sideDrag.startWidth + sideDrag.startX - event.clientX,
   );
 }
 
@@ -175,29 +221,34 @@ function finishSideResize(): void {
   window.removeEventListener('pointermove', onSideResizeMove);
   window.removeEventListener('pointerup', finishSideResize);
   window.removeEventListener('pointercancel', finishSideResize);
-  persistSideHeight();
+  persistSideSize();
 }
 
-function startSideResize(event: PointerEvent): void {
+function startSideResize(event: PointerEvent, mode: 'height' | 'width'): void {
   if (event.button !== 0 || !sidePanelRef.value) return;
   const panel = sidePanelRef.value;
   const handle = event.currentTarget as HTMLElement;
+  const rect = panel.getBoundingClientRect();
   event.preventDefault();
   sideDrag = {
+    mode,
+    startX: event.clientX,
     startY: event.clientY,
-    startHeight: panel.getBoundingClientRect().height,
+    startWidth: rect.width,
+    startHeight: rect.height,
     handle,
     pointerId: event.pointerId,
   };
   sideResizing.value = true;
-  sideHeight.value = clampSideHeight(sideDrag.startHeight);
+  if (mode === 'height') sideHeight.value = clampSideHeight(sideDrag.startHeight);
+  else sideWidth.value = clampSideWidth(sideDrag.startWidth);
   try {
     handle.setPointerCapture?.(event.pointerId);
   } catch {
     // ignore
   }
   document.body.style.userSelect = 'none';
-  document.body.style.cursor = 'ns-resize';
+  document.body.style.cursor = mode === 'width' ? 'ew-resize' : 'ns-resize';
   window.addEventListener('pointermove', onSideResizeMove);
   window.addEventListener('pointerup', finishSideResize);
   window.addEventListener('pointercancel', finishSideResize);
@@ -223,18 +274,49 @@ function onSideResizeKey(event: KeyboardEvent): void {
   persistSideHeight();
 }
 
+function onSideWidthResizeKey(event: KeyboardEvent): void {
+  const step = event.shiftKey ? 64 : 32;
+  if (event.key === 'ArrowLeft') {
+    event.preventDefault();
+    sideWidth.value = clampSideWidth((sideWidth.value ?? sidePanelRef.value?.getBoundingClientRect().width ?? 380) + step);
+  } else if (event.key === 'ArrowRight') {
+    event.preventDefault();
+    sideWidth.value = clampSideWidth((sideWidth.value ?? sidePanelRef.value?.getBoundingClientRect().width ?? 380) - step);
+  } else if (event.key === 'Home') {
+    event.preventDefault();
+    sideWidth.value = sideWidthMax();
+  } else if (event.key === 'End') {
+    event.preventDefault();
+    sideWidth.value = SIDE_WIDTH_MIN;
+  } else {
+    return;
+  }
+  persistSideWidth();
+}
+
 function resetSideHeight(): void {
   sideHeight.value = null;
   persistSideHeight();
 }
 
-const sidePanelStyle = computed(() =>
-  sideHeight.value === null ? undefined : { height: `${sideHeight.value}px` },
-);
+function resetSideWidth(): void {
+  sideWidth.value = null;
+  persistSideWidth();
+}
+
+const sidePanelStyle = computed(() => {
+  const style: Record<string, string> = {};
+  if (sideHeight.value !== null) style.height = `${sideHeight.value}px`;
+  if (sideWidth.value !== null) style['--side-width'] = `${sideWidth.value}px`;
+  return Object.keys(style).length > 0 ? style : undefined;
+});
 
 function onSideWindowResize(): void {
   if (sideHeight.value !== null) {
     sideHeight.value = clampSideHeight(sideHeight.value);
+  }
+  if (sideWidth.value !== null) {
+    sideWidth.value = clampSideWidth(sideWidth.value);
   }
 }
 
@@ -319,6 +401,25 @@ const chat = reactive(new ChatAccumulator());
 const items = computed(() => chat.visibleItems());
 const title = computed(() => state.value?.title || t('新会话'));
 const status = computed(() => state.value?.status ?? 'idle');
+const modelLabel = computed(() => {
+  const sessionModel = state.value?.model?.trim();
+  if (sessionModel) return sessionModel;
+  const models = appConfig.value?.models;
+  return models?.configured || models?.resolved || t('默认模型');
+});
+const modelTitle = computed(() => {
+  const models = appConfig.value?.models;
+  const parts: string[] = [];
+  if (models?.configured) parts.push(t('设置：{model}', { model: models.configured }));
+  if (models?.resolved && models.resolved !== models.configured) {
+    parts.push(t('解析：{model}', { model: models.resolved }));
+  }
+  const sessionModel = state.value?.model?.trim();
+  if (sessionModel && models?.resolved && sessionModel !== models.resolved) {
+    parts.push(t('当前会话：{model}', { model: sessionModel }));
+  }
+  return parts.join(' · ');
+});
 const running = computed(() => status.value === 'running' || status.value === 'waiting_permission');
 const modeLabel = computed(() =>
   t(
@@ -735,7 +836,7 @@ async function load(): Promise<void> {
   extensionsView.value = null;
   extensionsError.value = '';
   stickToBottom.value = true;
-  await loadConfig();
+  await loadConfig(true);
   try {
     const result = await api.events(sessionId.value, 0, {
       limit: 240,
@@ -1103,6 +1204,10 @@ const canSend = computed(
 
 async function send(): Promise<void> {
   if (!canSend.value) return;
+  // Sending ends dictation: the composer text at click time is the message,
+  // and stopping here closes the microphone instead of leaving it recording.
+  voiceControlRef.value?.cancel();
+  finishVoiceEdit();
   const text = draft.value.trim();
   const attachmentIds = attachments.value.map((attachment) => attachment.id);
 
@@ -1314,6 +1419,7 @@ function toggleSessionSettings(): void {
 
 function selectSettingsTab(tab: SettingsTab): void {
   settingsTab.value = tab;
+  if (tab === 'model') void loadConfig(true);
   if (tab === 'info') void refreshContextNow();
   if (tab === 'extensions') void loadExtensions();
 }
@@ -1742,6 +1848,7 @@ function onVisibility(): void {
 onMounted(async () => {
   mounted = true;
   sideHeight.value = readSideHeight();
+  sideWidth.value = readSideWidth();
   window.addEventListener('resize', onSideWindowResize);
   clockTimer = window.setInterval(() => (now.value = Date.now()), 1000);
   document.addEventListener('visibilitychange', onVisibility);
@@ -1786,6 +1893,8 @@ onUnmounted(() => {
         :status="status"
         :state="state"
         :mode-label="modeLabel"
+        :model-label="modelLabel"
+        :model-title="modelTitle"
         :context-percent="contextPercent"
         :context-title="contextTitle"
         :side-open="sideOpen"
@@ -2020,6 +2129,7 @@ onUnmounted(() => {
                 @change="onFilePicked"
               />
               <VoiceControl
+                ref="voiceControlRef"
                 @start="beginVoiceEdit"
                 @partial="renderVoicePartial"
                 @text="insertVoiceText"
@@ -2062,11 +2172,24 @@ onUnmounted(() => {
           :aria-label="t('调整旁问高度')"
           tabindex="0"
           :title="t('拖动调整高度，双击还原')"
-          @pointerdown="startSideResize"
+          @pointerdown="startSideResize($event, 'height')"
           @keydown="onSideResizeKey"
           @dblclick="resetSideHeight"
         >
           <span class="side-resize-grip" />
+        </div>
+        <div
+          class="side-resize-handle-x"
+          role="separator"
+          aria-orientation="vertical"
+          :aria-label="t('调整旁问宽度')"
+          tabindex="0"
+          :title="t('左右拖动调整宽度，双击还原')"
+          @pointerdown="startSideResize($event, 'width')"
+          @keydown="onSideWidthResizeKey"
+          @dblclick="resetSideWidth"
+        >
+          <span class="side-resize-grip-x" />
         </div>
         <header class="side-head">
           <span class="side-title"><Icon name="spark" :size="14" />{{ t('旁问') }}</span>

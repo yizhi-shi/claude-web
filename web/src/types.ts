@@ -360,7 +360,16 @@ export interface AppConfig {
   };
   allowedRoots: string[];
   permissionModes: { value: PermissionMode; label: string }[];
-  models: { current: string; custom: string; customName: string; baseUrl: string };
+  models: {
+    current: string;
+    configured: string;
+    resolved: string;
+    envModel: string;
+    source: 'local' | 'project' | 'user' | 'env' | 'none';
+    custom: string;
+    customName: string;
+    baseUrl: string;
+  };
   defaultPermissionMode: PermissionMode;
   defaultTheme: 'system' | 'dark' | 'light';
   defaultRoot: string;

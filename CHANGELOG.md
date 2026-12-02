@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.16.0 — 2026-12-02
+
+- Added sidebar session management. Hovering a session reveals rename and delete actions; rename is inline (Enter commits, Escape cancels, blur commits). A list button in the “Recent sessions” header enters manage mode with checkboxes, select-all, a selected count and batch delete. Deleting the currently open session returns to Home.
+- Added `PATCH /api/sessions/:id` for renaming. Running sessions update their title live through `runtime.setTitle()`, so the open chat header and session list change without restarting the CLI.
+- Added `POST /api/sessions/delete` for single and batch deletion. Each session is stopped, its Web transcript, attachments and tool-result images are removed, then the index entry is marked with a `deletedAt` tombstone. The response separates `deleted` from `missing`, making repeated deletion idempotent.
+- Deletion never removes Claude's original transcript under `~/.claude/projects`. Tombstones also hide the matching Claude-origin scan result, so a deleted session does not reappear on the next refresh; `state()`/`ensureTranscript()` return 404 for tombstoned ids.
+- Added `.smoke/session-admin-test.mjs` (rename, transcript/attachment cleanup, single and batch delete, Claude-origin file retention, idempotency, empty-id validation) and `.smoke/session-admin-ui-test.mjs` (inline rename, select-all/manage mode, batch delete, single delete, desktop screenshots). `npm test` remains at 20 passing tests.
+- Updated architecture/implementation/UI/roadmap/plan docs and both READMEs for the new lifecycle and deletion semantics.
+
+## 0.15.3 — 2026-12-01
+
+- Sending a message (button or Enter) now cancels an active voice dictation session immediately. The microphone button returns to “Voice” without a second click; live WebSocket capture, browser SpeechRecognition and whole-utterance MediaRecorder are all stopped. Late partial/final transcripts and in-flight whole-utterance transcription results are discarded so they cannot mutate the message just sent or the next draft.
+- Added voice auto-cancel coverage to the Chrome fake-microphone + mock Gemini Live smoke: recording → send `/help` → microphone returns to idle and no transcript leaks into the composer.
+
+## 0.15.2 — 2026-12-01
+
+- The side-question (`/btw`) panel can now be resized horizontally as well as vertically. A 13 px handle on its left edge widens/narrows the panel (up to roughly 72% of the viewport, capped at 960 px); the drag direction matches the panel's right anchor. Width is persisted in `localStorage` under `cw.side.width`, double-clicking the handle resets it, and `←/→` plus `Home`/`End` resize from the keyboard (Shift uses a larger step).
+- The existing top handle keeps resizing height; both dimensions are clamped after window resizes. On phones the panel stays full width and the horizontal handle is hidden, avoiding overflow.
+- Added `side-resize-ui-test.mjs` covering horizontal drag, reload persistence, double-click reset, vertical regression, keyboard widening and the 390 px mobile layout, with screenshots.
+
+## 0.15.1 — 2026-12-01
+
+- Fixed the model shown and used by Web sessions ignoring the top-level `model` in `~/.claude/settings.json`. The CLI gives `ANTHROPIC_MODEL` higher precedence than the settings file, so a settings value such as `model: "haiku"` was silently replaced by the provider env model. `claudeSettings.ts` now reads the user/project/local settings cascade (honoring `CLAUDE_CONFIG_DIR`), resolves `haiku`/`sonnet`/`opus` through `ANTHROPIC_DEFAULT_*_MODEL`, and the runtime passes that model explicitly when starting a session.
+- `/api/config` now reads settings on every request instead of exposing the process env captured at service start, so edits to `settings.json` appear after refreshing the page without restarting the service. It returns the configured value, resolved model, provider env fallback, source and custom options.
+- The chat header chip, Settings page, model panel and new-session form now show the settings value and the resolved model (for example `haiku → DeepSeek-…`); the chat header uses the effective session model returned by CLI init, or the settings default before the runtime starts.
+- CLI init no longer persists its effective model into `SessionMeta`. Only a model chosen at session creation or with `/model` is stored (`modelExplicit`) and restored; legacy auto-persisted env models are recognized and ignored. Selecting “default” now means the settings default, not the provider env var.
+- Added `test/claudeSettings.test.ts` (4 cases), a real-CLI check that `model: haiku` resolves to the configured haiku target rather than `ANTHROPIC_MODEL`, and a Playwright/API check for the new-session prompt, Settings page, chat chip and no-restart settings refresh.
+- Updated the transitive `cross-spawn` dependency to 7.1.2, clearing a critical Windows command-injection advisory; `npm audit --omit=dev` reports zero vulnerabilities.
+
 ## 0.15.0 — 2026-11-30
 
 - Streaming token deltas are now coalesced before persistence: `DeltaBatcher` merges text/thinking by `messageId + kind` on a 120 ms window (or 4 KB), flushes before every final `assistant.message`, turn result, stop and error, and keeps the existing event format. `STREAM_DELTA_FLUSH_MS` tunes the window. Existing transcripts can be compacted offline with `npm run compact-transcripts` (dry-run by default, backup before rewrite); a dry run over the current 262 MB of large transcripts reports 78.8 MB remaining, dropping 1,366,695 deltas while keeping 113 deltas from interrupted turns.

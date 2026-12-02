@@ -53,6 +53,7 @@ const paths: Record<string, string> = {
   key: 'M21 2l-2 2M15 8l-3 3M13 7l4 4M7 21a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM10.5 14.5 15 10',
   mail: 'M4 4h16v16H4zM4 6l8 6 8-6',
   trash: 'M3 6h18M8 6V4h8v2M19 6l-1 15H6L5 6M10 11v6M14 11v6',
+  edit: 'M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z',
   save: 'M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2ZM7 3v6h8V3M7 21v-7h10v7',
   download: 'M12 3v12M7 10l5 5 5-5M5 21h14',
   volume: 'M11 5 6 9H2v6h4l5 4V5ZM19 9a5 5 0 0 1 0 6M22 6a9 9 0 0 1 0 12',

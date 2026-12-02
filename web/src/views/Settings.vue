@@ -700,6 +700,9 @@ onMounted(() => {
           <div class="setting-block">
             <span class="mini-label">{{ t('默认模型') }}</span>
             <p>{{ appConfig?.models.current || t('由 Claude Code 设置决定') }}</p>
+            <p v-if="appConfig?.models.resolved && appConfig.models.resolved !== appConfig.models.current" class="muted">
+              {{ t('实际模型：{model}', { model: appConfig.models.resolved }) }}
+            </p>
             <span v-if="appConfig?.models.customName" class="muted">
               {{ t('备选：') }}{{ appConfig.models.customName }} ({{ appConfig.models.custom }})
             </span>

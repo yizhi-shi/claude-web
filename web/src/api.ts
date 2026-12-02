@@ -211,6 +211,16 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ userMessageId, dryRun }),
     }),
+  renameSession: (id: string, title: string) =>
+    request<{ ok: boolean; title?: string }>(`/api/sessions/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ title }),
+    }),
+  deleteSessions: (ids: string[]) =>
+    request<{ deleted: string[]; missing: string[] }>('/api/sessions/delete', {
+      method: 'POST',
+      body: JSON.stringify({ ids }),
+    }),
   events: (
     id: string,
     after = 0,

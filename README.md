@@ -31,6 +31,7 @@ Claude Code 的交互通常发生在终端或 IDE 里。离开电脑、想用手
 
 - 会话常驻服务端。刷新页面、关闭标签页或换设备后，运行状态、历史消息、待审批请求和后台任务都会恢复。
 - 支持多个工作区，可以扫描并续聊本机已有的 Claude Code / VS Code 会话。
+- 侧栏可直接重命名会话，或进入管理模式全选、勾选并批量删除。删除只清理 Web 聊天记录、附件和工具图片，`~/.claude/projects` 下的 Claude 原始会话文件保留。
 - 历史按可渲染事件分页，滚到顶部自动加载更早的消息。
 - 从任意一条用户消息或对话末尾创建 Fork 分支；新会话复制可见历史、附件和工具图片，原会话不受影响。
 - 从任意一条用户消息回退工作区文件：先 dry-run 预览文件数/增删行，确认后恢复；需要 `FILE_CHECKPOINTING=1`。
@@ -49,7 +50,7 @@ Claude Code 的交互通常发生在终端或 IDE 里。离开电脑、想用手
 - `/` 命令与 Skill 菜单，`@` 文件引用。
 - 粘贴、拖拽或选择文件作为附件。图片直接进入模型上下文，小文本内联，其他文件按绝对路径交给 Claude 读取。
 - 语音输入支持 Gemini、OpenAI 兼容服务、火山引擎和浏览器内置能力，可整段转写或实时流式。
-- `/btw` 旁问：任务运行中快速问一句，不打断主对话，也不写入历史。
+- `/btw` 旁问：任务运行中快速问一句，不打断主对话，也不写入历史；面板可上下/左右拖拽调整大小并记忆，手机端保持全宽。
 
 **界面与部署**
 
@@ -233,13 +234,15 @@ systemctl --user restart claude-web
 | `GEMINI_LIVE_MODEL` | `gemini-3.5-transcribe-live` | Live 模型 |
 | `LOG_LEVEL` | `info` | 服务端日志级别 |
 
+默认模型读取 `~/.claude/settings.json` 顶层的 `model`，也支持项目 `.claude/settings.json` 与 `settings.local.json`；`haiku` / `sonnet` / `opus` 会按 `ANTHROPIC_DEFAULT_*_MODEL` 解析成实际模型。Web 会话会显式把该设置传给 CLI，避免被 `ANTHROPIC_MODEL` 环境变量覆盖；修改设置后刷新页面即可生效，不需要重启服务。`/api/config`、右上角模型 chip、设置页和新建会话都会显示“配置值 → 实际模型”。
+
 工作区可以在「设置 → 工作区目录」里追加额外目录、设置默认目录；新建会话时也能直接新建文件夹。完整变量说明见 [`.env.example`](.env.example)。
 
 `bypassPermissions` 不是直接透传 CLI 参数：由于 CLI 拒绝 root 使用 `--dangerously-skip-permissions`，控制台以 `default` 启动，并由 `canUseTool` 自动放行。工具调用仍会记录。
 
 ### 语音识别
 
-在「设置 → 语音识别」选择渠道、填写 Key，保存并设为当前。配置一次后桌面和手机共用，聊天输入框的麦克风按钮会直接开始或结束听写。Key 只写入服务端 `data/voice.json`（0600），页面只显示掩码。
+在「设置 → 语音识别」选择渠道、填写 Key，保存并设为当前。配置一次后桌面和手机共用，聊天输入框的麦克风按钮会直接开始或结束听写；发送消息时会自动结束当前听写。Key 只写入服务端 `data/voice.json`（0600），页面只显示掩码。
 
 - **Google Gemini**：默认模型 `gemini-3.5-transcribe`。部分地区直连会被拒绝，可以开启「通过中转访问」，填写 HTTPS 中转根地址和鉴权头。
 - **OpenAI 兼容**：预设 OpenAI、Groq、SiliconFlow 和本地 faster-whisper，也适用于任何提供 `/v1/audio/transcriptions` 的服务。

@@ -8,6 +8,7 @@ import {
 } from '@anthropic-ai/claude-agent-sdk';
 import type { PermissionMode as SdkPermissionMode } from '@anthropic-ai/claude-agent-sdk';
 import type { ResolvedAttachment } from './attachments.js';
+import { readClaudeModelSettings } from './claudeSettings.js';
 import { config, childEnv } from './config.js';
 import { DeltaBatcher } from './deltaBatcher.js';
 import type { ToolImageStore } from './toolImages.js';
@@ -353,6 +354,8 @@ export class ClaudeRuntime {
   private lastNotify = 0;
   private consumePromise?: Promise<void>;
   private readonly deltaBatcher: DeltaBatcher;
+  /** Explicit Web/session override; undefined means use the settings default. */
+  private modelOverride?: string;
 
   constructor(
     private readonly options2: RuntimeOptions,
@@ -363,6 +366,7 @@ export class ClaudeRuntime {
     this.permissionMode = options2.permissionMode;
     this.autoAllowAll = options2.permissionMode === 'bypassPermissions';
     this.model = options2.model;
+    this.modelOverride = options2.model;
     this.title = options2.title;
     this.deltaBatcher = new DeltaBatcher({
       flushMs: config.streamDeltaFlushMs,
@@ -376,6 +380,11 @@ export class ClaudeRuntime {
 
   start(): void {
     if (this.q) return;
+    // ANTHROPIC_MODEL outranks settings.json's top-level `model` inside the
+    // CLI, so pass the settings model explicitly when the user has not chosen
+    // a session model. That keeps Web sessions aligned with the user's config.
+    const settingsModel = readClaudeModelSettings(this.cwd).configured;
+    const modelToRequest = this.modelOverride ?? settingsModel;
     try {
       this.q = query({
         prompt: this.inputStream(),
@@ -393,7 +402,7 @@ export class ClaudeRuntime {
           abortController: this.abortController,
           env: childEnv(),
           enableFileCheckpointing: config.fileCheckpointing,
-          ...(this.model ? { model: this.model } : {}),
+          ...(modelToRequest ? { model: modelToRequest } : {}),
           ...(config.claudeBin ? { pathToClaudeCodeExecutable: config.claudeBin } : {}),
         },
       });
@@ -780,9 +789,17 @@ export class ClaudeRuntime {
 
   async setModel(model: string | undefined): Promise<void> {
     try {
-      if (this.q && !this.stopped) await this.q.setModel(model);
+      // “Default” means the user's settings default, not the provider env var
+      // that the CLI would otherwise prefer.
+      const settingsModel = readClaudeModelSettings(this.cwd).configured;
+      const target = model ?? settingsModel;
+      if (this.q && !this.stopped) await this.q.setModel(target || undefined);
+      this.modelOverride = model;
       this.model = model;
-      this.options2.onMeta({ model });
+      this.options2.onMeta({
+        model,
+        modelExplicit: model !== undefined,
+      });
       this.emit({ type: 'session.meta', model, permissionMode: this.permissionMode, costUsd: this.costUsd });
       this.notifyState(true);
     } catch (error) {
@@ -1153,7 +1170,6 @@ export class ClaudeRuntime {
       });
       this.options2.onMeta({
         claudeSessionId: this.claudeSessionId,
-        model: this.model,
         permissionMode: this.permissionMode,
       });
       this.notifyState(true);
@@ -1646,6 +1662,12 @@ export class ClaudeRuntime {
     const server = name.trim();
     if (!server || server.length > 200) throw new Error('MCP 服务器名称无效');
     await q.toggleMcpServer(server, enabled);
+  }
+
+  setTitle(title: string): void {
+    this.title = title;
+    this.options2.onMeta({ title });
+    this.notifyState(true);
   }
 
   /**

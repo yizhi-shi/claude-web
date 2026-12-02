@@ -826,6 +826,149 @@ pre {
   color: var(--faint);
   font-size: 10px;
   white-space: nowrap;
+  transition: opacity 0.12s ease;
+}
+
+.side-heading-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.side-heading-actions .icon-btn.active {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.session-batch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 7px 8px;
+  color: var(--muted);
+  font-size: 10.5px;
+}
+
+.session-batch-all {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 10.5px;
+  cursor: pointer;
+}
+
+.session-batch-all:hover {
+  color: var(--text);
+}
+
+.session-batch-count {
+  flex: 1;
+  color: var(--faint);
+  white-space: nowrap;
+}
+
+.session-row-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  border-radius: 9px;
+}
+
+.session-row-wrap.selected {
+  background: var(--accent-soft);
+}
+
+.session-row-wrap .session-item {
+  flex: 1;
+  min-width: 0;
+}
+
+.session-check {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: 5px;
+  background: var(--panel);
+  color: transparent;
+}
+
+.session-check.on {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.session-check-btn {
+  margin-left: 6px;
+  cursor: pointer;
+}
+
+.session-row-actions {
+  position: absolute;
+  top: 50%;
+  right: 5px;
+  display: flex;
+  gap: 1px;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel-soft);
+  opacity: 0;
+  transform: translateY(-50%);
+  transition: opacity 0.12s ease;
+  pointer-events: none;
+}
+
+.session-row-wrap:hover .session-row-actions,
+.session-row-wrap:focus-within .session-row-actions {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.session-row-wrap:hover .session-time,
+.session-row-wrap:focus-within .session-time {
+  opacity: 0;
+}
+
+.session-rename-input {
+  width: 100%;
+  min-width: 0;
+  padding: 2px 5px;
+  border: 1px solid var(--accent-line);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  outline: none;
+}
+
+.session-item.editing {
+  cursor: default;
+  background: var(--panel-soft);
+}
+
+@media (hover: none) {
+  .session-row-actions {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .session-row-wrap .session-time {
+    display: none;
+  }
 }
 
 .side-empty {
@@ -1725,6 +1868,7 @@ pre {
   display: flex;
   flex-direction: column;
   width: min(380px, calc(100vw - 28px));
+  width: var(--side-width, min(380px, calc(100vw - 28px)));
   max-height: min(82dvh, calc(100dvh - 160px));
   overflow: hidden;
   border: 1px solid var(--border-strong);
@@ -1765,6 +1909,43 @@ pre {
 .side-resize-handle:focus-visible .side-resize-grip,
 .side-panel.resizing .side-resize-grip {
   width: 48px;
+  background: var(--accent);
+}
+
+.side-resize-handle-x {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 13px;
+  cursor: ew-resize;
+  touch-action: none;
+  user-select: none;
+}
+
+.side-resize-handle-x:focus-visible {
+  outline: 2px solid var(--accent-line);
+  outline-offset: -2px;
+}
+
+.side-resize-grip-x {
+  width: 4px;
+  height: 38px;
+  border-radius: 999px;
+  background: var(--border-strong);
+  opacity: 0.7;
+  transition: background 0.15s ease, height 0.15s ease, opacity 0.15s ease;
+}
+
+.side-resize-handle-x:hover .side-resize-grip-x,
+.side-resize-handle-x:focus-visible .side-resize-grip-x,
+.side-panel.resizing .side-resize-grip-x {
+  height: 48px;
+  opacity: 1;
   background: var(--accent);
 }
 
@@ -5044,6 +5225,10 @@ pre {
   .side-resize-grip {
     width: 46px;
     height: 5px;
+  }
+
+  .side-resize-handle-x {
+    display: none;
   }
 
   .side-head {

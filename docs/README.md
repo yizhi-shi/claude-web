@@ -25,7 +25,7 @@
 | [系统更新与发布](UPDATER.md) | 发布包、Ed25519 签名、版本目录与 `current` 软链、独立更新器、回滚 |
 | [语音渠道](VOICE-ASR.md) | Gemini、Gemini Live、OpenAI Realtime、OpenAI 分段实时、火山引擎和浏览器识别的实现与取舍 |
 | [中英文界面](I18N.md) | `t()` 字典、语言选择与持久化、服务端错误翻译、双语文档策略 |
-| [UI 布局与交互决策](UI-DESIGN.md) | 视觉方向、桌面/手机布局、组件职责、面板、输入区、设置页和可访问性 |
+| [UI 布局与交互决策](UI-DESIGN.md) | 视觉方向、桌面/手机布局、组件职责、可调尺寸的旁问面板、输入区、设置页和可访问性 |
 | [VSCode 插件能力对照](FEATURE-PARITY.md) | 与 VSCode Claude Code 插件的能力矩阵（含 Fork 会话与代码回退），以及升级 CLI/SDK 后的回归清单 |
 
 ## 项目与规划

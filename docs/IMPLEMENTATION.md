@@ -174,6 +174,13 @@ CLI 对未拦截命令返回的 assistant 消息可能带 `model: "<synthetic>"`
 - 错误与费用：`result.is_error` 但已有正文时按部分答案返回；错误信息会带 `errors` 并翻译 `error_max_turns` / 上下文过长；费用使用 `model_usage_since_last_result` 的单回合费用，不计入主会话 `costUsd`。
 - 并发与清理：每会话最多 2 个旁问；socket 断开、重新 attach、会话 stop、服务 shutdown 都会取消；5 分钟超时。
 
+### 会话重命名与批量删除
+
+- `PATCH /api/sessions/:id` `{ title }`：`SessionManager.rename()` 校验长度与空白后写索引；运行中的会话调用 `runtime.setTitle()`，无需重启 CLI。
+- `POST /api/sessions/delete` `{ ids }`：`SessionManager.deleteSessions()` 逐个 stop 运行时，删除 Web transcript、附件目录和工具图片目录，再把 meta 标成 `deletedAt` 墓碑。返回 `{ deleted, missing }`，重复删除或未知 id 进入 `missing`，整体幂等。
+- Claude 来源会话（扫描 `~/.claude/projects` 得到）只写墓碑，不删除原文件；`listSummaries()` 同时过滤墓碑 id 和对应 `claudeSessionId`，避免下一轮扫描重新出现。`ensureTranscript()` / `state()` 对墓碑返回 404。
+- 侧栏：每行悬停出现重命名/删除按钮；重命名使用行内输入框（Enter 提交、Esc 取消、失焦提交）；管理模式显示复选框、全选、已选计数与批量删除。删除前 `window.confirm`，删除当前打开会话后路由回 Home。
+
 ### 历史分页、追加消息与运行中发送
 
 - 历史接口 `GET /api/sessions/:id/events` 新增 `compact=1`：`TranscriptStore.readWindow` 跳过 `assistant.delta`，只返回可渲染事件。一次长回答可能产生数千条 token 增量；过去按原始事件分页时，240 条窗口会被当前回合的 delta 占满，用户消息和更早历史因此“加载不出来”。
@@ -191,6 +198,12 @@ CLI 对未拦截命令返回的 assistant 消息可能带 `model: "<synthetic>"`
 - `SessionManager.forkSession()` 调用 SDK `forkSession(source.claudeSessionId, { dir, upToMessageId?, title })`。SDK 复制 Claude transcript、重映射所有消息 UUID，返回可 `resume` 的新 sessionId；`upToMessageId` 是包含式切片，因此 Fork 后的 Claude 上下文停在选中的用户消息。
 - Web 侧只复制 `compact=1` 的可见事件（跳过 token delta），并用 `preserveTs` 保留原时间戳；附件与工具图片按事件引用复制到新会话目录，历史缩略图仍可打开。新会话 meta 沿用 cwd/model/permissionMode，标题为「原标题 (fork)」，`claudeSessionId` 指向新分支。
 - 运行中的会话拒绝 Fork，避免读取正在追加的回合；Fork 不复制 file-history/checkpoint，代码回退仍是独立能力。失败时清理新 Web transcript/index，并尽力删除刚创建的 Claude 分支文件。
+
+### 模型设置读取
+
+- `server/src/claudeSettings.ts` 按 local → project → user 读取顶层 `model`，合并 `env`，并把别名解析到 `ANTHROPIC_DEFAULT_HAIKU_MODEL` / `SONNET` / `OPUS`；`CLAUDE_CONFIG_DIR` 优先于 `~/.claude`。读取发生在每次 `/api/config` 和 runtime 启动时，不缓存，所以修改 settings.json 后刷新页面即可。
+- CLI 的 `ANTHROPIC_MODEL` 环境变量优先级高于 settings 顶层 `model`。runtime 启动时显式传 `model: settingsModel`（若有），解决“设置写 haiku、实际却用 provider env 模型”的问题。init 返回的实际模型只写状态，不写 `SessionMeta.model`；只有新建会话指定或 `/model` 切换才写 `model` + `modelExplicit: true`。旧版本 init 自动写入的 env 模型会被 `sessionModelOverride()` 识别并忽略。
+- 右上角 chip 显示实际会话模型（init 解析后的 ID）；无运行时会话显示 settings 配置值。设置页/模型面板同时展示“设置值 → 实际模型”。
 
 ### 流式增量、检查点与配额
 

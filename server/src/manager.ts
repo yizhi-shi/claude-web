@@ -5,6 +5,7 @@ import {
 } from '@anthropic-ai/claude-agent-sdk';
 import { AttachmentStore, type ResolvedAttachment } from './attachments.js';
 import { config } from './config.js';
+import { readClaudeModelSettings } from './claudeSettings.js';
 import {
   findClaudeSession,
   listClaudeSessions,
@@ -134,6 +135,7 @@ export class SessionManager {
 
   async ensureTranscript(id: string): Promise<SessionMeta> {
     let meta = this.index.get(id);
+    if (meta?.deletedAt) throw new HttpError(404, '会话不存在');
     if (!meta) {
       const claude = await findClaudeSession(id);
       if (!claude) throw new HttpError(404, '会话不存在');
@@ -199,7 +201,7 @@ export class SessionManager {
       cwd,
       claudeSessionId: meta.claudeSessionId,
       permissionMode: meta.permissionMode,
-      model: meta.model,
+      model: this.sessionModelOverride(meta),
       title: meta.title,
       transcript: this.transcript,
       toolImages: this.toolImages,
@@ -343,6 +345,7 @@ export class SessionManager {
       title: input.title?.trim() || undefined,
       permissionMode: this.normalizeMode(input.permissionMode),
       model: input.model?.trim() || undefined,
+      modelExplicit: input.model?.trim() ? true : undefined,
       createdAt: nowIso(),
       updatedAt: nowIso(),
       status: 'new',
@@ -354,6 +357,20 @@ export class SessionManager {
     const meta = await this.ensureTranscript(id);
     await this.ensureRuntime(id);
     return meta;
+  }
+
+  /**
+   * Session metadata holds a model only when the user chose one. Older
+   * versions also persisted the model reported by CLI init, so an unmarked
+   * value that equals the current env/alias resolution is treated as legacy
+   * and ignored in favor of the live settings default.
+   */
+  private sessionModelOverride(meta: SessionMeta): string | undefined {
+    if (meta.modelExplicit === true) return meta.model;
+    if (meta.modelExplicit === false || !meta.model) return undefined;
+    const settings = readClaudeModelSettings(meta.cwd);
+    const auto = new Set([settings.envModel, settings.resolved].filter(Boolean));
+    return auto.has(meta.model) ? undefined : meta.model;
   }
 
   /**
@@ -603,6 +620,112 @@ export class SessionManager {
     this.emitState(id);
   }
 
+  async rename(id: string, title: string): Promise<SessionMeta> {
+    const clean = title.replace(/[\u0000-\u001f\u007f]/g, '').trim();
+    if (!clean) throw new HttpError(400, '会话标题不能为空');
+    if (clean.length > 120) throw new HttpError(400, '会话标题不能超过 120 个字符');
+    const existing = this.index.get(id);
+    if (existing?.deletedAt) throw new HttpError(404, '会话不存在');
+    if (existing) {
+      const runtime = this.runtime(id);
+      if (runtime) {
+        runtime.setTitle(clean);
+        return this.index.get(id) ?? { ...existing, title: clean };
+      }
+      return this.index.update(id, { title: clean }) ?? { ...existing, title: clean };
+    }
+    const claude = await findClaudeSession(id);
+    if (!claude) throw new HttpError(404, '会话不存在');
+    const cwd = validateCwd(claude.cwd || '/');
+    const now = nowIso();
+    return this.index.upsert({
+      id,
+      claudeSessionId: id,
+      cwd,
+      title: clean,
+      permissionMode: this.normalizeMode(config.defaultPermissionMode),
+      createdAt: claude.createdAt || now,
+      updatedAt: now,
+      status: 'stopped',
+    });
+  }
+
+  /**
+   * Remove Web-side session state (runtime, transcript, attachments, images)
+   * and leave a tombstone so a Claude-origin session does not reappear from the
+   * ~/.claude scan. Claude's own transcript file is never deleted here.
+   */
+  async deleteSessions(ids: string[]): Promise<{ deleted: string[]; missing: string[] }> {
+    const unique = [...new Set(ids.map((id) => id.trim()).filter(Boolean))];
+    if (unique.length === 0) throw new HttpError(400, '没有可删除的会话');
+    if (unique.length > 200) throw new HttpError(400, '一次最多删除 200 个会话');
+    const deleted: string[] = [];
+    const missing: string[] = [];
+    for (const id of unique) {
+      if (!/^[A-Za-z0-9_-]{1,128}$/.test(id)) {
+        missing.push(id);
+        continue;
+      }
+      let meta = this.index.get(id);
+      if (meta?.deletedAt) {
+        missing.push(id);
+        continue;
+      }
+      if (!meta) {
+        const claude = await findClaudeSession(id);
+        if (!claude) {
+          missing.push(id);
+          continue;
+        }
+        let cwd: string;
+        try {
+          cwd = validateCwd(claude.cwd || '/');
+        } catch {
+          missing.push(id);
+          continue;
+        }
+        const now = nowIso();
+        meta = {
+          id,
+          claudeSessionId: id,
+          cwd,
+          title: claude.title || '会话',
+          permissionMode: this.normalizeMode(config.defaultPermissionMode),
+          createdAt: claude.createdAt || now,
+          updatedAt: now,
+          status: 'stopped',
+        };
+      }
+      try {
+        const creating = this.creating.get(id);
+        if (creating) {
+          try {
+            await creating;
+          } catch {
+            // creation failed; cleanup below still applies
+          }
+        }
+        await this.stop(id);
+        this.transcript.remove(id);
+        this.attachments.removeSession(id);
+        this.toolImages.removeSession(id);
+        const now = nowIso();
+        this.index.upsert({
+          ...meta,
+          deletedAt: now,
+          status: 'stopped',
+          lastError: undefined,
+          updatedAt: now,
+        });
+        this.emitState(id);
+        deleted.push(id);
+      } catch {
+        missing.push(id);
+      }
+    }
+    return { deleted, missing };
+  }
+
   events(id: string, after = 0, limit = config.maxEventsPerFetch): UiEvent[] {
     return this.transcript.read(id, after, limit);
   }
@@ -627,6 +750,7 @@ export class SessionManager {
   state(id: string): SessionRuntimeState {
     const runtime = this.runtime(id);
     const meta = this.index.get(id);
+    if (meta?.deletedAt) throw new HttpError(404, '会话不存在');
     if (runtime) {
       const state = runtime.getState();
       return {
@@ -648,7 +772,7 @@ export class SessionManager {
       claudeSessionId: meta.claudeSessionId,
       cwd: meta.cwd,
       title: meta.title,
-      model: meta.model,
+      model: this.sessionModelOverride(meta),
       permissionMode: meta.permissionMode,
       status,
       statusDetail: meta.lastError,
@@ -702,6 +826,7 @@ export class SessionManager {
     for (const meta of indexed) {
       usedIds.add(meta.id);
       if (meta.claudeSessionId) usedClaudeIds.add(meta.claudeSessionId);
+      if (meta.deletedAt) continue;
       if (!inRoots(meta.cwd)) continue;
       const runtime = this.runtime(meta.id);
       out.push({

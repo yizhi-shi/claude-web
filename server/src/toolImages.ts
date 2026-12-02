@@ -52,6 +52,11 @@ export class ToolImageStore {
    * Invalid or unsupported blocks are ignored: an image preview is an
    * enhancement, and must never break the tool result or the turn.
    */
+  /** Remove all tool-result images for a deleted Web session. */
+  removeSession(sessionId: string): void {
+    fs.rmSync(this.sessionDir(sessionId), { recursive: true, force: true });
+  }
+
   /** Total bytes of valid image sidecars in one session. */
   usage(sessionId: string): number {
     const dir = this.sessionDir(sessionId);

@@ -18,6 +18,7 @@ import {
   verifyCredentials,
   type AuthUser,
 } from './auth.js';
+import { readClaudeModelSettings } from './claudeSettings.js';
 import { config } from './config.js';
 import { SessionManager } from './manager.js';
 import { createWorkspaceDir, listDirectory, searchFiles, validateCwd } from './paths.js';
@@ -358,6 +359,7 @@ export function registerHttp(app: FastifyInstance, manager: SessionManager): voi
   authed(app, 'GET', '/api/config', async () => {
     const versions = getVersions();
     const workspaces = workspaceConfig();
+    const modelSettings = readClaudeModelSettings();
     return {
       username: getUsername(),
       versions,
@@ -372,10 +374,14 @@ export function registerHttp(app: FastifyInstance, manager: SessionManager): voi
         { value: 'bypassPermissions', label: '跳过所有确认（危险）' },
       ],
       models: {
-        current: process.env.ANTHROPIC_MODEL || process.env.ANTHROPIC_DEFAULT_OPUS_MODEL || '',
-        custom: process.env.ANTHROPIC_CUSTOM_MODEL_OPTION || '',
-        customName: process.env.ANTHROPIC_CUSTOM_MODEL_OPTION_NAME || '',
-        baseUrl: process.env.ANTHROPIC_BASE_URL || '',
+        current: modelSettings.configured || modelSettings.resolved,
+        configured: modelSettings.configured,
+        resolved: modelSettings.resolved,
+        envModel: modelSettings.envModel,
+        source: modelSettings.source,
+        custom: modelSettings.custom,
+        customName: modelSettings.customName,
+        baseUrl: modelSettings.baseUrl,
       },
       defaultPermissionMode: config.defaultPermissionMode,
       defaultTheme: getThemePreference(),
@@ -616,6 +622,31 @@ export function registerHttp(app: FastifyInstance, manager: SessionManager): voi
       },
       req.ip,
     );
+    return result;
+  });
+
+  authed(app, 'PATCH', '/api/sessions/:id', async (req, reply, user) => {
+    const { id } = req.params as { id: string };
+    const body = req.body as { title?: unknown } | undefined;
+    if (typeof body?.title !== 'string') {
+      return reply.code(400).send({ error: '会话标题不能为空' });
+    }
+    const meta = await manager.rename(id, body.title);
+    audit('session.rename', { id, title: meta.title, by: user.username }, req.ip);
+    return { ok: true, title: meta.title };
+  });
+
+  authed(app, 'POST', '/api/sessions/delete', async (req, reply, user) => {
+    const body = req.body as { ids?: unknown } | undefined;
+    if (!Array.isArray(body?.ids)) {
+      return reply.code(400).send({ error: '没有可删除的会话' });
+    }
+    const ids = body.ids
+      .filter((value): value is string => typeof value === 'string')
+      .map((value) => value.trim())
+      .filter(Boolean);
+    const result = await manager.deleteSessions(ids);
+    audit('session.delete', { deleted: result.deleted, missing: result.missing, by: user.username }, req.ip);
     return result;
   });
 
