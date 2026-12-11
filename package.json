@@ -41,7 +41,7 @@
     "@types/ws": "^8.18.1",
     "@vitejs/plugin-vue": "^6.0.1",
     "ansi-to-html": "^0.7.2",
-    "diff": "^8.0.2",
+    "diff": "^9.0.0",
     "highlight.js": "^11.11.1",
     "markdown-it": "^14.1.0",
     "tsx": "^4.20.0",
