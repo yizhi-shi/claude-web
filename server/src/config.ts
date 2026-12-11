@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -128,7 +129,121 @@ export const config = {
     process.env.UPDATE_HEALTH_URL || `http://127.0.0.1:${envNumber(process.env.PORT, 8010)}/api/health`
   ).trim(),
   updateKeepReleases: envNumber(process.env.UPDATE_KEEP_RELEASES, 3),
+
+  // In-app "restart service" button. The server schedules a separate
+  // transient systemd unit (outside its own cgroup) so the restart survives
+  // the service being stopped. See docs/IMPLEMENTATION.md.
+  restartCommand: (process.env.RESTART_COMMAND || '').trim(),
+  restartServiceName: (
+    process.env.RESTART_SERVICE_NAME ||
+    process.env.UPDATE_WEB_SERVICE ||
+    'claude-web.service'
+  ).trim(),
+  restartSystemdScope: (process.env.RESTART_SYSTEMD_SCOPE ||
+    (process.env.XDG_RUNTIME_DIR ? 'user' : 'system')) as 'user' | 'system',
+  restartDelayMs: envNumber(process.env.RESTART_DELAY_SECONDS, 2) * 1000,
+  healthStartedAt: new Date().toISOString(),
 };
+
+export interface ClaudeBinResolutionOptions {
+  configured?: string;
+  pathEnv?: string;
+  homeDir?: string;
+  isExecutable?: (file: string) => boolean;
+  probe?: (file: string) => boolean;
+}
+
+function isExecutableFile(file: string): boolean {
+  try {
+    if (!fs.statSync(file).isFile()) return false;
+    fs.accessSync(file, fs.constants.X_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function probeClaudeBin(file: string): boolean {
+  try {
+    const out = execFileSync(file, ['--version'], {
+      encoding: 'utf8',
+      timeout: 8_000,
+      stdio: ['ignore', 'pipe', 'ignore'],
+      env: process.env,
+    });
+    return /\b\d+\.\d+\.\d+/.test(out);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Ordered candidates for the Claude Code executable. `CLAUDE_BIN` comes first
+ * (explicit configuration wins), then every PATH entry, then the well-known
+ * installer locations. Claude Code upgrades can move the binary and leave a
+ * stale `CLAUDE_BIN` behind, so candidates are verified by actually running
+ * `claude --version` before use.
+ */
+export function claudeBinCandidates(
+  options: ClaudeBinResolutionOptions = {},
+): string[] {
+  const configured = (options.configured ?? process.env.CLAUDE_BIN ?? '').trim();
+  const homeDir = options.homeDir ?? os.homedir();
+  const pathEnv = options.pathEnv ?? process.env.PATH ?? '';
+  const names = process.platform === 'win32' ? ['claude.exe', 'claude.cmd', 'claude'] : ['claude'];
+  const candidates: string[] = [];
+  const add = (file: string | undefined): void => {
+    if (!file) return;
+    const resolved = path.isAbsolute(file) ? path.normalize(file) : file;
+    if (!candidates.includes(resolved)) candidates.push(resolved);
+  };
+  add(configured);
+  for (const dir of pathEnv.split(path.delimiter)) {
+    if (!dir) continue;
+    for (const name of names) add(path.join(dir, name));
+  }
+  for (const name of names) {
+    add(path.join(homeDir, '.local', 'bin', name));
+    add(path.join(homeDir, '.claude', 'local', name));
+  }
+  for (const name of names) {
+    add(path.join('/usr/local/bin', name));
+    add(path.join('/usr/bin', name));
+  }
+  return candidates;
+}
+
+let claudeBinResolved = false;
+let claudeBinValue: string | undefined;
+
+/** Probe once per process; the cache is cleared by restarting the service. */
+export function resolveClaudeBin(
+  options?: ClaudeBinResolutionOptions,
+): string | undefined {
+  if (!options && claudeBinResolved) return claudeBinValue;
+  const configured = (options?.configured ?? process.env.CLAUDE_BIN ?? '').trim();
+  const exists = options?.isExecutable ?? isExecutableFile;
+  const probe = options?.probe ?? probeClaudeBin;
+  const found = claudeBinCandidates(options).find(
+    (candidate) => exists(candidate) && probe(candidate),
+  );
+  if (!options) {
+    claudeBinResolved = true;
+    claudeBinValue = found;
+  }
+  if (!found) {
+    console.warn(
+      configured
+        ? `[claude-web] CLAUDE_BIN=${configured} 不可用，且未找到其他可用的 claude 可执行文件；将使用 Agent SDK 默认解析`
+        : '[claude-web] 未找到可用的 claude 可执行文件；将使用 Agent SDK 默认解析',
+    );
+  } else if (configured && configured !== found) {
+    console.warn(
+      `[claude-web] CLAUDE_BIN=${configured} 不可用，已自动改用 ${found}`,
+    );
+  }
+  return found;
+}
 
 export function ensureDataDirs(): void {
   for (const dir of ['', 'transcripts', 'sessions', 'attachments', 'tool-images', 'updates']) {

@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.16.2 — 2026-12-11
+
+- Added a restart button to the top-right of the Home page, the chat header and the mobile top bar. It asks for confirmation, schedules a service restart through a transient systemd unit outside the service cgroup, polls `/api/health` and reloads the page when the new process is up. This is the recovery path after upgrading Claude Code or when a session reports that the Claude executable cannot be found.
+- Made the Claude Code executable path self-healing. `CLAUDE_BIN` is still preferred, but when it is stale the server now probes `claude` from `PATH` plus the well-known install locations (`/usr/local/bin`, `~/.local/bin`, `~/.claude/local`, …) with `claude --version` and uses the first working binary. A stale path after an npm/native installer change logs a warning instead of breaking every new session.
+- `/api/health` now reports `startedAt` so the UI can tell the new process from the old one. `POST /api/system/restart` accepts `{ "confirm": true }` and returns 202; `RESTART_COMMAND`, `RESTART_SERVICE_NAME`, `RESTART_SYSTEMD_SCOPE` and `RESTART_DELAY_SECONDS` override the defaults.
+- Added `test/system.test.ts` covering restart plan construction and executable resolution.
+
+## 0.16.1 — 2026-12-07
+
+- Fixed the “Fork conversation from here” and “Rewind code to here” actions on user messages appearing dead. Both buttons were silently disabled while a turn was running — a subtle opacity change was the only hint — which is exactly when people reach for them (for example right after sending a long-running prompt). The buttons are no longer disabled by a running turn: clicking one now asks for confirmation, interrupts the turn, waits for the session to settle and then runs the action; if the turn does not stop within 20 seconds a “still stopping” toast explains why nothing happened.
+- Button tooltips now state the real state: “Forking…” / “Rewinding…” while the action runs, “stops the running turn first” while a turn is in flight, otherwise the plain action label. The settings popover’s “Fork conversation” button follows the same flow instead of being disabled while a turn runs.
+- Server-side guards are unchanged: `SessionManager.forkSession()` / `rewind()` still reject running sessions, so a direct API call during a turn keeps returning the explicit 409 errors.
+- Updated `docs/IMPLEMENTATION.md` and `docs/FEATURE-PARITY.md` for the new interaction.
+
 ## 0.16.0 — 2026-12-02
 
 - Added sidebar session management. Hovering a session reveals rename and delete actions; rename is inline (Enter commits, Escape cancels, blur commits). A list button in the “Recent sessions” header enters manage mode with checkboxes, select-all, a selected count and batch delete. Deleting the currently open session returns to Home.

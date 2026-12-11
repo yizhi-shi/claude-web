@@ -339,7 +339,12 @@ function categoryWidth(tokens: number | undefined): string {
           <div class="popover-sep" />
           <button
             class="btn ghost block"
-            :disabled="forking || running || !state?.claudeSessionId"
+            :disabled="forking || !state?.claudeSessionId"
+            :title="
+              running
+                ? t('先停止当前回合，再复制会话')
+                : t('从当前对话末尾创建一个独立分支，原会话不受影响。')
+            "
             @click="emit('fork')"
           >
             <span v-if="forking" class="spinner tiny" />

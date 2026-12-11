@@ -7,7 +7,7 @@ import path from 'node:path';
 import { AttachmentStore } from './attachments.js';
 import { audit } from './audit.js';
 import { initAuth } from './auth.js';
-import { config, ensureDataDirs, loadClaudeSettingsEnv } from './config.js';
+import { config, ensureDataDirs, loadClaudeSettingsEnv, resolveClaudeBin } from './config.js';
 import { registerHttp } from './http.js';
 import { SessionManager } from './manager.js';
 import { initSecurity } from './security.js';
@@ -28,6 +28,12 @@ async function main(): Promise<void> {
     trustProxy: config.trustProxy,
     bodyLimit: 18 * 1024 * 1024,
   });
+
+  const claudeBin = resolveClaudeBin();
+  app.log.info(
+    { claudeBin: claudeBin ?? 'sdk-default' },
+    'resolved Claude Code executable',
+  );
 
   await app.register(fastifyCookie);
   await app.register(fastifyWebsocket);

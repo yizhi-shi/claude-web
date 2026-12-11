@@ -59,6 +59,7 @@ Claude Code 的交互通常发生在终端或 IDE 里。离开电脑、想用手
 - MCP 状态、重连和当前会话启停，以及只读的子代理列表。
 - 用户级或系统级安装，注册 systemd 服务；发布包自带生产依赖。
 - 发布包安装可在设置页检查更新、立即更新和回滚。发布包使用 Ed25519 签名，切换版本时原子替换。
+- 右上角提供「重启服务」按钮：确认后安全重启并在恢复后自动刷新页面；`CLAUDE_BIN` 失效时会自动探测可用的 `claude` 可执行文件。
 
 ## 界面预览
 
@@ -225,7 +226,11 @@ systemctl --user restart claude-web
 | `ACCOUNT_LOCK_MINUTES` | `60` | 锁定分钟数 |
 | `SESSION_DAYS` | `7` | 登录 Cookie 有效天数 |
 | `COOKIE_SECURE` | `auto` | `auto` / `always` / `never`；公网 HTTPS 建议 `always` |
-| `CLAUDE_BIN` | SDK 内置 CLI | 设置后改用指定的 CLI 绝对路径（systemd 环境建议显式设置并核对 `npm run upstream`） |
+| `CLAUDE_BIN` | SDK 内置 CLI | 优先使用指定的 CLI 绝对路径；路径失效时自动回退到 `PATH` 或常见安装位置中可用的 `claude`（可用 `npm run upstream` 核对） |
+| `RESTART_SERVICE_NAME` | `claude-web.service` | 网页「重启服务」按钮操作的 systemd 服务名 |
+| `RESTART_SYSTEMD_SCOPE` | 有 `XDG_RUNTIME_DIR` 时为 `user` | `user` / `system`；`systemd-run` 的作用域 |
+| `RESTART_DELAY_SECONDS` | `2` | 重启前等待秒数，让前端先收到响应 |
+| `RESTART_COMMAND` | 空 | 非 systemd 部署的自定义重启命令；设置后忽略上面三项 |
 | `TRUST_PROXY` | `true` | 反向代理下取真实客户端 IP |
 | `MAIL_ENV_FILE` | `./data/mail.env` | SMTP 凭据回退文件；设置页保存的 `data/mail.json` 优先。两个文件都应为 0600 |
 | `VOICE_PROXY_URL` | 空 | 可选的语音 HTTP 出口代理，不配置则直连 |

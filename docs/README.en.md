@@ -17,7 +17,7 @@ This page is the English index for the project documentation. The entry document
 | Document | Contents |
 |---|---|
 | [Architecture and invariants](ARCHITECTURE.md) | How the browser, Fastify, `ClaudeRuntime` and the CLI divide the work; event model, session lifecycle and the invariants that must hold |
-| [Core implementation](IMPLEMENTATION.md) | Why the Agent SDK, where commands and skills come from, event normalization, history resume, side questions and common traps |
+| [Core implementation](IMPLEMENTATION.md) | Why the Agent SDK, where commands and skills come from, event normalization, history resume, side questions, CLI path resolution and in-app restarts, and common traps |
 | [Attachment pipeline](ATTACHMENTS.md) | The full path from browser upload to Claude Code, storage format, limits and security boundaries |
 | [Tool-result images and text preview](TOOL-IMAGES.md) | Image storage and authentication, the in-page lightbox, plain-text tool output, and how in-turn messages are confirmed and recovered |
 | [Extension management scope](EXTENSIONS.md) | Why the Web UI manages MCP status/reconnect/enable and a read-only subagent list, but not the plugin marketplace, hooks or MCP editing |

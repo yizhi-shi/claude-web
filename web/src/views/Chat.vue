@@ -892,6 +892,26 @@ async function loadEarlier(): Promise<void> {
   }
 }
 
+/**
+ * Forking and code rewind both need an idle session. The buttons used to be
+ * silently disabled while a turn ran — exactly when people reach for them.
+ * Ask first, stop the turn, and wait for the runtime to settle.
+ */
+async function stopTurnForAction(): Promise<boolean> {
+  if (!running.value) return true;
+  if (!window.confirm(t('当前回合正在运行。停止它并继续？（未完成的回答会中断）'))) return false;
+  await interrupt();
+  const deadline = Date.now() + 20_000;
+  while (running.value && Date.now() < deadline) {
+    await new Promise((resolve) => window.setTimeout(resolve, 250));
+  }
+  if (running.value) {
+    toast(t('回合仍在停止中，请稍后再试'), 'error');
+    return false;
+  }
+  return true;
+}
+
 async function forkFromMessage(messageId?: string): Promise<void> {
   if (forking.value) return;
   if (!state.value?.claudeSessionId) {
@@ -900,6 +920,7 @@ async function forkFromMessage(messageId?: string): Promise<void> {
   }
   forking.value = true;
   try {
+    if (!(await stopTurnForAction())) return;
     const forked = await api.forkSession(sessionId.value, messageId);
     settingsOpen.value = false;
     toast(t('已创建分支会话'), 'info');
@@ -916,6 +937,7 @@ async function rewindFromMessage(messageId: string): Promise<void> {
   if (rewindBusy.value) return;
   rewindBusy.value = true;
   try {
+    if (!(await stopTurnForAction())) return;
     const preview = await api.rewindSession(sessionId.value, messageId, true);
     if (!preview.canRewind) {
       toast(
@@ -1994,8 +2016,9 @@ onUnmounted(() => {
             :key="item.key"
             :item="item"
             :session-id="sessionId"
-            :fork-disabled="running || forking"
-            :rewind-disabled="running || rewindBusy || !state?.claudeSessionId"
+            :forking="forking"
+            :rewinding="rewindBusy"
+            :turn-running="running"
             @fork="forkFromMessage"
             @rewind="rewindFromMessage"
           />

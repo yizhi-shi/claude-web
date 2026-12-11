@@ -182,7 +182,9 @@ cd ~/.local/share/claude-web
 |---|---|
 | 首页打不开 | `systemctl --user status`、端口 `ss -ltn`、反向代理 |
 | 登录一直失败 | 是否连续锁定；浏览器 Cookie；`data/auth.json` 权限 |
-| 发送无回复 | `claude --version`、`CLAUDE_BIN`、`HOME`、模型通道环境 |
+| 发送无回复 | `claude --version`、`CLAUDE_BIN`、`HOME`、模型通道环境；也可先点右上角「重启服务」 |
+| 会话提示 “Claude Code native binary not found” | 点右上角「重启服务」，后端会重新探测可用的 `claude`；仍失败时检查 `CLAUDE_BIN`、`claude --version` 和 `journalctl --user -u claude-web` |
+| 右上角重启失败 | 确认 `RESTART_SERVICE_NAME` 与 `systemctl --user cat claude-web` 一致；非 systemd 部署设置 `RESTART_COMMAND` |
 | 刷新后状态丢失 | WebSocket 是否被代理缓冲/超时；看服务日志 |
 | 语音无权限 | 是否 HTTPS/localhost；浏览器站点麦克风权限 |
 | 火山引擎语音失败 | `ffmpeg`、App ID/Access Key/Resource ID |

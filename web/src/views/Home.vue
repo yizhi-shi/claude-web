@@ -5,6 +5,7 @@ import { api } from '../api';
 import AppShell from '../components/AppShell.vue';
 import Icon from '../components/Icon.vue';
 import NewSessionPanel from '../components/NewSessionPanel.vue';
+import RestartButton from '../components/RestartButton.vue';
 import { t } from '../i18n';
 import { appConfig, loadConfig, refreshSessions, sessions } from '../store';
 import type { ProjectSummary } from '../types';
@@ -83,6 +84,7 @@ watch(
             <Icon name="code" :size="14" />
             VSCode {{ appConfig?.versions.vscodeExtension }}
           </span>
+          <RestartButton />
         </div>
       </header>
 

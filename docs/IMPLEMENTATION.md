@@ -197,7 +197,7 @@ CLI 对未拦截命令返回的 assistant 消息可能带 `model: "<synthetic>"`
 - 两个入口：用户消息气泡上的「从此处创建分支」传该消息 id；会话设置里的「复制会话（Fork）」不传分支点，复制到对话末尾。
 - `SessionManager.forkSession()` 调用 SDK `forkSession(source.claudeSessionId, { dir, upToMessageId?, title })`。SDK 复制 Claude transcript、重映射所有消息 UUID，返回可 `resume` 的新 sessionId；`upToMessageId` 是包含式切片，因此 Fork 后的 Claude 上下文停在选中的用户消息。
 - Web 侧只复制 `compact=1` 的可见事件（跳过 token delta），并用 `preserveTs` 保留原时间戳；附件与工具图片按事件引用复制到新会话目录，历史缩略图仍可打开。新会话 meta 沿用 cwd/model/permissionMode，标题为「原标题 (fork)」，`claudeSessionId` 指向新分支。
-- 运行中的会话拒绝 Fork，避免读取正在追加的回合；Fork 不复制 file-history/checkpoint，代码回退仍是独立能力。失败时清理新 Web transcript/index，并尽力删除刚创建的 Claude 分支文件。
+- 服务端对运行中的会话拒绝 Fork，避免读取正在追加的回合。前端不再把按钮静默置灰：会话运行中（含等待审批）点击「从此处创建分支」会先确认，随后停止当前回合、等状态回到空闲再继续；停止超时会给出明确提示。Fork 不复制 file-history/checkpoint，代码回退仍是独立能力。失败时清理新 Web transcript/index，并尽力删除刚创建的 Claude 分支文件。
 
 ### 模型设置读取
 
@@ -209,7 +209,7 @@ CLI 对未拦截命令返回的 assistant 消息可能带 `model: "<synthetic>"`
 
 - `DeltaBatcher` 按 `messageId + kind` 合并 token 增量，默认 120ms 或 4KB 触发；`assistant.message` final、回合结束、停止/异常前强制 flush，保证顺序。对已有 transcript 可用 `npm run compact-transcripts -- --apply` 离线删除已被 final 消息取代的 delta，默认 dry-run 且自动备份。
 - 前端 `ChatAccumulator` 逐事件 apply：delta 只追加目标 assistant 的 `streamingText`，`items` 过滤只在渲染时执行；加载更早历史时 reset + replay。`buildChatItems(events)` 仍保留为批量入口，二者共用同一实现并由单测比较。
-- 新会话默认开启文件检查点；`SessionManager.rewind()` 先 dry-run，再调用 SDK `rewindFiles()` 恢复工作区。回退前要求会话空闲；旧会话若没有检查点会返回明确错误。
+- 新会话默认开启文件检查点；`SessionManager.rewind()` 先 dry-run，再调用 SDK `rewindFiles()` 恢复工作区。回退前要求会话空闲：运行中（含等待审批）点击「回退代码到此处」会先确认并停止当前回合，按钮只在回退自身进行中才禁用；旧会话若没有检查点会返回明确错误。
 - 附件与工具图片在写入前统计当前会话 sidecar 总量，分别受 `MAX_SESSION_ATTACHMENT_MB` / `MAX_SESSION_TOOL_IMAGE_MB` 约束；工具图片超限只跳过新图片，不破坏 tool result。
 
 ## 3. 关闭页面为什么不停止后台
@@ -436,5 +436,15 @@ claude CLI
 | `server/src/importHistory.ts` | Claude transcript → UI 事件，chunk 合并 |
 | `server/src/voiceLive.ts` | Gemini Live / OpenAI Realtime（双 schema）/ OpenAI 分段 VAD / 火山引擎流式会话、partial/final 归一化、代理 |
 | `server/src/voiceWs.ts` | `/ws/voice`：登录鉴权、二进制 PCM 上行、JSON 事件下行 |
+| `server/src/system.ts` | 网页重启：构造并在服务 cgroup 之外调度瞬态 systemd unit |
+| `web/src/components/RestartButton.vue` | 右上角重启按钮、确认、健康轮询与自动刷新 |
 | `web/src/views/Chat.vue` | 事件合并、流式渲染、菜单 hook、审批面板、语音锚点替换 |
 | `web/src/chatModel.ts` | 前端消息合并与 final 收敛 |
+
+## 11. CLI 路径解析与网页重启
+
+- `resolveClaudeBin()`（`server/src/config.ts`）每个进程只解析一次：先试 `CLAUDE_BIN`，再按 `PATH` 顺序找工作区里的 `claude`，最后试 `~/.local/bin`、`~/.claude/local`、`/usr/local/bin`、`/usr/bin`。每个候选必须可执行且能通过 `claude --version` 探测，避免 npm 升级后留下的占位壳被误用。结果缓存在进程内；重新解析 = 重启服务。
+- 启动日志打印 `resolved Claude Code executable`；`CLAUDE_BIN` 失效时告警并自动回退，不再让新会话直接报 “native binary not found”。
+- 网页重启按钮调用 `POST /api/system/restart`（`{ confirm: true }`，返回 202）。`server/src/system.ts` 用 `systemd-run --user --collect --no-block` 创建服务 cgroup 之外的瞬态 unit，`sleep 2` 后再 `systemctl --user restart claude-web.service`；即使服务自身被停止，重启任务也不会被一起杀掉。
+- `/api/health` 返回 `startedAt`；前端轮询到新的 `startedAt`（或观察到先断后通）后自动刷新页面。
+- 非 systemd 开发环境可设置 `RESTART_COMMAND`；服务名、作用域和延迟分别由 `RESTART_SERVICE_NAME`、`RESTART_SYSTEMD_SCOPE`、`RESTART_DELAY_SECONDS` 控制。

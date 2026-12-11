@@ -3,6 +3,7 @@ import { onMounted, ref } from 'vue';
 import { ApiError, api } from '../api';
 import AppShell from '../components/AppShell.vue';
 import Icon from '../components/Icon.vue';
+import RestartButton from '../components/RestartButton.vue';
 import UpdateCard from '../components/UpdateCard.vue';
 import VoiceSettings from '../components/VoiceSettings.vue';
 import { locale, setLocale, t, translateServerMessage } from '../i18n';
@@ -271,6 +272,9 @@ onMounted(() => {
           <p class="eyebrow">SETTINGS</p>
           <h1>{{ t('设置') }}</h1>
           <p class="page-sub">{{ t('账号、语音渠道与运行环境。敏感信息只保存在本机。') }}</p>
+        </div>
+        <div class="head-meta">
+          <RestartButton />
         </div>
       </header>
 

@@ -16,7 +16,7 @@
 | 权限审批 | ✅ | ✅ | 允许一次 / 本次会话 / 拒绝；超时拒绝 |
 | 权限模式切换 | ✅ | ✅ | default / acceptEdits / plan / auto / dontAsk / bypass |
 | 会话历史与续聊 | ✅ | ✅ | 扫描 `~/.claude/projects`，`resume` |
-| Fork 会话 | ✅ | ✅ | 用户消息「从此处创建分支」与会话设置「复制会话」；SDK `forkSession` 新建 Claude 分支并重映射 UUID，复制可见历史/附件/工具图片；运行中拒绝。不复制 file-history/checkpoint |
+| Fork 会话 | ✅ | ✅ | 用户消息「从此处创建分支」与会话设置「复制会话」；SDK `forkSession` 新建 Claude 分支并重映射 UUID，复制可见历史/附件/工具图片；运行中点击先确认停止当前回合（服务端仍拒绝运行中直接调用）。不复制 file-history/checkpoint |
 | 历史分页 / 加载更早 | ✅ | ✅ | 消息级分页（`compact=1` 过滤 token delta）；滚到顶部自动加载，按钮兜底 |
 | 运行中追加消息 | ✅ | ✅ | 立即显示并标记「已追加到当前会话」；CLI 回显 uuid 即确认，可在当前回合工具轮次间折入；服务重启自动重发关服时未确认的消息 |
 | 工具结果图片预览 | ✅ | ✅ | Read/截图等工具返回的 image block 落盘到 `data/tool-images`；工具卡缩略图 + 页内 lightbox + 新标签打开；需登录 |
@@ -33,7 +33,7 @@
 | 交互式提问（AskUserQuestion） | ✅ | ✅ | 原生问答面板：单选、多选、描述/预览、自由输入、跳过；答案经 `updatedInput.answers` 回传，刷新可恢复 |
 | 图片粘贴/附件 | ✅ | ✅ | 粘贴/拖拽/选择文件；图片走 image content block，小文本内联，其他文件按路径引用 |
 | 旁问（`/btw`） | ✅ | ✅ | 顶栏入口或主输入框 `/btw` 均可打开可关闭、可拖拽调整高度的浮动面板；使用最近对话的紧凑上下文回答，禁工具、不 resume 主会话、不写入主对话、不新增 Claude 会话文件 |
-| 检查点 / 回退 | ✅ | ✅ | 用户消息「回退代码到此处」：先 dry-run 预览文件数/增删行，确认后调用 SDK `rewindFiles` 恢复工作区；需 `FILE_CHECKPOINTING=1`（默认开），不复制 file-history 到 Fork |
+| 检查点 / 回退 | ✅ | ✅ | 用户消息「回退代码到此处」：先 dry-run 预览文件数/增删行，确认后调用 SDK `rewindFiles` 恢复工作区；运行中点击先确认停止当前回合；需 `FILE_CHECKPOINTING=1`（默认开），不复制 file-history 到 Fork |
 | 终端集成 | ✅ | ⏳ | 有意不做；避免把控制台变成无结构终端 |
 | 文件树/编辑器 | ✅（部分版本） | ⏳ | 暂时后置；保持核心精简 |
 | Git 面板 | 第三方/插件 | ⏳ | 后置 |

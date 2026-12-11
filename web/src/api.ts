@@ -186,6 +186,11 @@ export const api = {
     }),
   updateRollback: () =>
     request<UpdateJobView>('/api/update/rollback', { method: 'POST' }),
+  restartService: () =>
+    request<{ ok: boolean; mode: string; service: string; delaySeconds: number }>(
+      '/api/system/restart',
+      { method: 'POST', body: JSON.stringify({ confirm: true }) },
+    ),
   createSession: (payload: {
     cwd: string;
     permissionMode?: PermissionMode;

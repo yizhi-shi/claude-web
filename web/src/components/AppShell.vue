@@ -18,6 +18,7 @@ import {
 import type { SessionSummary } from '../types';
 import { formatRelative, prettyPath, statusLabel, statusTone } from '../utils';
 import Icon from './Icon.vue';
+import RestartButton from './RestartButton.vue';
 
 defineProps<{ flush?: boolean }>();
 
@@ -390,6 +391,7 @@ onUnmounted(() => {
           <Icon name="brand" :size="22" />
           Claude Code Web
         </span>
+        <RestartButton />
         <button class="icon-btn" :title="t('新建会话')" @click="goNewSession">
           <Icon name="plus" :size="20" />
         </button>

@@ -3,6 +3,7 @@ import { t } from '../i18n';
 import type { SessionRuntimeState } from '../types';
 import { formatCost, prettyPath, statusLabel, statusTone } from '../utils';
 import Icon from './Icon.vue';
+import RestartButton from './RestartButton.vue';
 
 defineProps<{
   title: string;
@@ -70,6 +71,7 @@ const emit = defineEmits<{
       <button class="icon-btn" :title="t('会话设置')" @click="emit('toggle-settings')">
         <Icon name="settings" :size="18" />
       </button>
+      <RestartButton />
     </div>
   </header>
 </template>

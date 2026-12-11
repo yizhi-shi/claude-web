@@ -33,6 +33,7 @@ import {
   updateSecurity,
   verifyLoginChallenge,
 } from './security.js';
+import { scheduleServiceRestart } from './system.js';
 import { updateWorkspaces, workspaceConfig } from './workspaces.js';
 import type { PermissionDecision } from './types.js';
 import { UpdateManager } from './update.js';
@@ -184,6 +185,7 @@ export function registerHttp(app: FastifyInstance, manager: SessionManager): voi
   app.get('/api/health', async () => ({
     ok: true,
     time: new Date().toISOString(),
+    startedAt: config.healthStartedAt,
     version: config.appVersion,
   }));
 
@@ -422,6 +424,23 @@ export function registerHttp(app: FastifyInstance, manager: SessionManager): voi
     const job = await updater.rollback({ user: user.username });
     audit('update.rollback', { by: user.username, version: job.targetVersion }, req.ip);
     return reply.code(202).send(job);
+  });
+
+  // Restart the whole service (reloads the CLI and re-resolves CLAUDE_BIN).
+  // The UI uses this after Claude Code upgrades or when a session reports that
+  // the Claude executable cannot be found.
+  authed(app, 'POST', '/api/system/restart', async (req, reply, user) => {
+    const body = req.body as { confirm?: unknown } | undefined;
+    if (body?.confirm !== true) {
+      throw new HttpError(400, '请确认重启服务');
+    }
+    const plan = scheduleServiceRestart({ requestedBy: user.username, ip: req.ip });
+    return reply.code(202).send({
+      ok: true,
+      mode: plan.mode,
+      service: plan.service,
+      delaySeconds: plan.delaySeconds,
+    });
   });
 
   authed(app, 'GET', '/api/voice/config', async () => maskedVoiceConfig());

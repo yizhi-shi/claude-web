@@ -59,6 +59,7 @@ It is not a browser terminal or a full IDE. The goal is to make Claude Code sess
 - MCP status, reconnect and session-scoped enable/disable, plus a read-only subagent list.
 - User-level or system-level installation with a systemd service; release bundles ship production dependencies.
 - Release installs can check, install and roll back updates from Settings. Releases are Ed25519-signed and switched atomically.
+- A top-right “Restart service” button restarts safely and reloads the page when the service is back; a stale `CLAUDE_BIN` falls back to a working `claude` executable automatically.
 
 ## Screenshots
 
@@ -225,7 +226,11 @@ Acceptance: health returns ok, the service is active, port 8010 is listening, an
 | `ACCOUNT_LOCK_MINUTES` | `60` | Lockout duration in minutes |
 | `SESSION_DAYS` | `7` | Login cookie lifetime in days |
 | `COOKIE_SECURE` | `auto` | `auto` / `always` / `never`; use `always` for public HTTPS |
-| `CLAUDE_BIN` | CLI bundled with the SDK | Use this absolute CLI path when set (recommended for systemd; verify with `npm run upstream`) |
+| `CLAUDE_BIN` | CLI bundled with the SDK | Preferred absolute CLI path; if it is stale the server falls back to a working `claude` on `PATH` or a known install location (verify with `npm run upstream`) |
+| `RESTART_SERVICE_NAME` | `claude-web.service` | systemd service restarted by the in-app button |
+| `RESTART_SYSTEMD_SCOPE` | `user` when `XDG_RUNTIME_DIR` is set | `user` / `system` scope for `systemd-run` |
+| `RESTART_DELAY_SECONDS` | `2` | Seconds to wait before restarting, so the browser receives the response first |
+| `RESTART_COMMAND` | empty | Custom restart command for non-systemd deployments; overrides the three settings above |
 | `TRUST_PROXY` | `true` | Read the real client IP behind a reverse proxy |
 | `MAIL_ENV_FILE` | `./data/mail.env` | SMTP credential fallback; `data/mail.json` saved from Settings takes precedence. Both files should be 0600 |
 | `VOICE_PROXY_URL` | empty | Optional HTTP egress proxy for voice requests; direct when unset |

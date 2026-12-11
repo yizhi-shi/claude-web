@@ -10,8 +10,9 @@ import ToolCard from './ToolCard.vue';
 const props = defineProps<{
   item: ChatItem;
   sessionId?: string;
-  forkDisabled?: boolean;
-  rewindDisabled?: boolean;
+  forking?: boolean;
+  rewinding?: boolean;
+  turnRunning?: boolean;
 }>();
 const emit = defineEmits<{ fork: [messageId: string]; rewind: [messageId: string] }>();
 const copied = ref(false);
@@ -126,8 +127,14 @@ async function copyText(): Promise<void> {
       <button
         type="button"
         class="user-action-btn user-fork-btn"
-        :disabled="forkDisabled"
-        :title="forkDisabled ? t('会话运行中，先停止再创建分支') : t('从此处创建分支')"
+        :disabled="forking"
+        :title="
+          forking
+            ? t('正在创建分支…')
+            : turnRunning
+              ? t('先停止当前回合，再创建分支')
+              : t('从此处创建分支')
+        "
         @click="emit('fork', item.id)"
       >
         <Icon name="gitBranch" :size="12" />
@@ -136,8 +143,14 @@ async function copyText(): Promise<void> {
       <button
         type="button"
         class="user-action-btn user-rewind-btn"
-        :disabled="rewindDisabled"
-        :title="rewindDisabled ? t('会话运行中，先停止再回退代码') : t('回退代码到此处')"
+        :disabled="rewinding"
+        :title="
+          rewinding
+            ? t('正在回退代码…')
+            : turnRunning
+              ? t('先停止当前回合，再回退代码')
+              : t('回退代码到此处')
+        "
         @click="emit('rewind', item.id)"
       >
         <Icon name="clock" :size="12" />

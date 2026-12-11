@@ -17,7 +17,7 @@
 | 文档 | 内容 |
 |---|---|
 | [架构与不变量](ARCHITECTURE.md) | 浏览器、Fastify、`ClaudeRuntime` 和 CLI 的分工；事件模型、会话生命周期与必须保持的不变量 |
-| [核心实现说明](IMPLEMENTATION.md) | 为什么选择 Agent SDK、命令与 Skill 的来源、事件归一化、历史恢复、旁问和常见陷阱 |
+| [核心实现说明](IMPLEMENTATION.md) | 为什么选择 Agent SDK、命令与 Skill 的来源、事件归一化、历史恢复、旁问、CLI 路径解析与网页重启以及常见陷阱 |
 | [附件链路](ATTACHMENTS.md) | 从浏览器上传到 Claude Code 接收的完整路径、存储格式、限制与安全边界 |
 | [工具结果图片与文本预览](TOOL-IMAGES.md) | 工具返回图片的落盘与鉴权、页内 lightbox、新标签文本预览、运行中追加消息的确认与恢复 |
 | [扩展管理范围](EXTENSIONS.md) | 为什么 Web 只做 MCP 状态/重连/启停和子代理只读列表，而不做插件市场、Hooks 与 MCP 编辑 |

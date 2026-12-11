@@ -73,6 +73,12 @@ export function translateServerMessage(message: string): string {
     [/^旁问超时，请稍后重试$/, () => 'Side question timed out. Try again shortly.'],
     [/^有 (\d+) 个会话正在执行；更新会中断这些任务，请确认后再试$/, (m) => `${m[1]} session(s) are running. Updating interrupts them; confirm and try again.`],
     [/^检查更新失败：(.*)$/, (m) => `Failed to check for updates: ${m[1]}`],
+    [
+      /^未找到 systemd 服务 (.*)，请在终端手动重启（可设置 RESTART_SERVICE_NAME）$/,
+      (m) =>
+        `systemd service ${m[1]} was not found; restart from a terminal (you can set RESTART_SERVICE_NAME).`,
+    ],
+    [/^无法调度重启：(.*)$/, (m) => `Could not schedule the restart: ${m[1]}`],
     [/^创建 Claude 分支失败：(.*)$/, (m) => `Could not create the Claude fork: ${m[1]}`],
     [/^回退代码失败：(.*)$/, (m) => `Could not rewind code: ${m[1]}`],
   ];
@@ -143,6 +149,7 @@ const SERVER_MESSAGES: Record<string, string> = {
   '请先填写接收验证码的邮箱地址': 'Enter the email address that receives codes first.',
   'SMTP 设置已保存，测试邮件已发送': 'SMTP settings saved; a test email was sent.',
   'SMTP 设置已保存': 'SMTP settings saved.',
+  '请确认重启服务': 'Please confirm the restart.',
 };
 
 const EN: Record<string, string> = {
@@ -580,13 +587,18 @@ const EN: Record<string, string> = {
   "复制回复": "Copy reply",
   "复制会话（Fork）": "Fork conversation",
   "从此处创建分支": "Fork conversation from here",
-  "会话运行中，先停止再创建分支": "Stop the running turn before forking",
+  "正在创建分支…": "Forking…",
+  "先停止当前回合，再创建分支": "Stops the running turn first, then forks",
+  "先停止当前回合，再复制会话": "Stops the running turn first, then forks",
   "已创建分支会话": "Forked conversation created",
   "创建分支失败": "Could not fork the conversation",
   "会话还没有可复制的 Claude 记录": "This conversation has no Claude transcript to fork yet.",
   "从当前对话末尾创建一个独立分支，原会话不受影响。": "Create an independent branch from the end of this conversation. The original is unchanged.",
   "回退代码到此处": "Rewind code to here",
-  "会话运行中，先停止再回退代码": "Stop the running turn before rewinding code",
+  "正在回退代码…": "Rewinding…",
+  "先停止当前回合，再回退代码": "Stops the running turn first, then rewinds",
+  "当前回合正在运行。停止它并继续？（未完成的回答会中断）": "A turn is running. Stop it and continue? (The unfinished reply will be interrupted.)",
+  "回合仍在停止中，请稍后再试": "The turn is still stopping; try again in a moment.",
   "该消息没有可回退的文件检查点": "This message has no file checkpoint to rewind to.",
   "没有需要回退的文件": "No files need to be rewound.",
   "将回退 {files} 个文件（+{ins} −{del}），此操作会修改工作区。继续？": "Rewind {files} file(s) (+{ins} −{del})? This modifies the workspace.",
@@ -803,6 +815,14 @@ const EN: Record<string, string> = {
   "新版本未能启动，服务已恢复到 v{version}": "The new version failed to start; the service is back on v{version}.",
   "服务在 150 秒内没有恢复，请查看 journalctl --user -u claude-web": "The service did not recover within 150 seconds. Check journalctl --user -u claude-web.",
   "服务正在重启，页面会自动恢复…": "The service is restarting; the page will recover automatically…",
+  "重启服务": "Restart service",
+  "正在重启…": "Restarting…",
+  "重启 Claude Code Web 服务？正在运行的会话会被中断，服务恢复后页面会自动刷新。":
+    "Restart the Claude Code Web service? Running sessions will be interrupted; the page reloads automatically when the service is back.",
+  "服务正在重启，请稍候…": "The service is restarting. Please wait…",
+  "服务重启超时，请稍后手动刷新页面":
+    "The service did not come back in time. Refresh the page manually in a moment.",
+  "重启失败": "Restart failed",
   "检查更新失败": "Failed to check for updates",
   "启动更新失败": "Failed to start the update",
   "回滚失败": "Rollback failed",

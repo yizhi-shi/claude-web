@@ -9,7 +9,7 @@ import {
 import type { PermissionMode as SdkPermissionMode } from '@anthropic-ai/claude-agent-sdk';
 import type { ResolvedAttachment } from './attachments.js';
 import { readClaudeModelSettings } from './claudeSettings.js';
-import { config, childEnv } from './config.js';
+import { config, childEnv, resolveClaudeBin } from './config.js';
 import { DeltaBatcher } from './deltaBatcher.js';
 import type { ToolImageStore } from './toolImages.js';
 import { TranscriptStore } from './transcript.js';
@@ -385,6 +385,7 @@ export class ClaudeRuntime {
     // a session model. That keeps Web sessions aligned with the user's config.
     const settingsModel = readClaudeModelSettings(this.cwd).configured;
     const modelToRequest = this.modelOverride ?? settingsModel;
+    const claudeBin = resolveClaudeBin();
     try {
       this.q = query({
         prompt: this.inputStream(),
@@ -403,7 +404,7 @@ export class ClaudeRuntime {
           env: childEnv(),
           enableFileCheckpointing: config.fileCheckpointing,
           ...(modelToRequest ? { model: modelToRequest } : {}),
-          ...(config.claudeBin ? { pathToClaudeCodeExecutable: config.claudeBin } : {}),
+          ...(claudeBin ? { pathToClaudeCodeExecutable: claudeBin } : {}),
         },
       });
     } catch (error) {

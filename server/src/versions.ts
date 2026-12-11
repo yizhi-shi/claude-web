@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { config } from './config.js';
+import { config, resolveClaudeBin } from './config.js';
 
 export interface VersionInfo {
   cli: string;
@@ -25,7 +25,7 @@ function readPackageVersion(file: string): string {
 
 function readCliVersion(): string {
   try {
-    const out = execFileSync(config.claudeBin || 'claude', ['--version'], {
+    const out = execFileSync(resolveClaudeBin() || 'claude', ['--version'], {
       encoding: 'utf8',
       timeout: 15_000,
       env: process.env,
