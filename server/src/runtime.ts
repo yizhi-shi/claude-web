@@ -831,12 +831,17 @@ export class ClaudeRuntime {
       const target = model ?? settingsModel;
       if (this.q && !this.stopped) await this.q.setModel(target || undefined);
       this.modelOverride = model;
-      this.model = model;
+      this.model = target || undefined;
       this.options2.onMeta({
         model,
         modelExplicit: model !== undefined,
       });
-      this.emit({ type: 'session.meta', model, permissionMode: this.permissionMode, costUsd: this.costUsd });
+      this.emit({
+        type: 'session.meta',
+        model: this.model,
+        permissionMode: this.permissionMode,
+        costUsd: this.costUsd,
+      });
       this.notifyState(true);
     } catch (error) {
       this.emit({ type: 'notice', level: 'error', text: `切换模型失败：${errorMessage(error)}` });

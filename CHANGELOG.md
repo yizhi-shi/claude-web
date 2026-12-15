@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.17.2 — 2026-12-15
+
+- Runtime state now reports the resolved default model (for example `deepseek-last`) after selecting the settings default, instead of leaving `state.model` empty until CLI init. The chat header and API clients consistently see the settings default.
+
 ## 0.17.1 — 2026-12-15
 
 - The task drawer now shows foreground tool calls as well as background tasks. “Currently running” lists the active tool name, command/file detail (for example `Bash sleep 20`) and elapsed time, and offers “Stop current turn”. The header task count includes active tools, so clicking “Tasks” during a normal running turn is no longer an empty drawer.
