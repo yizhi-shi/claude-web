@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import type { EffortLevel } from './types.js';
 
 function envBool(value: string | undefined, fallback: boolean): boolean {
   if (value === undefined || value === '') return fallback;
@@ -60,6 +61,15 @@ function defaultPermissionMode(): string {
   return PERMISSION_MODES.has(raw) ? raw : 'default';
 }
 
+const EFFORT_LEVELS = new Set(['low', 'medium', 'high', 'xhigh', 'max']);
+
+/** Session default; set DEFAULT_EFFORT=none/default to let the model decide. */
+function defaultEffort(): EffortLevel | undefined {
+  const raw = (process.env.DEFAULT_EFFORT ?? 'max').trim().toLowerCase();
+  if (!raw || raw === 'none' || raw === 'default') return undefined;
+  return (EFFORT_LEVELS.has(raw) ? raw : 'max') as EffortLevel;
+}
+
 export const config = {
   appRoot,
   appVersion,
@@ -94,6 +104,7 @@ export const config = {
   accountLockAttempts: envNumber(process.env.ACCOUNT_LOCK_ATTEMPTS, 5),
   accountLockMs: envNumber(process.env.ACCOUNT_LOCK_MINUTES, 60) * 60_000,
   defaultPermissionMode: defaultPermissionMode(),
+  defaultEffort: defaultEffort(),
   maxTranscriptImportBytes: envNumber(process.env.MAX_TRANSCRIPT_IMPORT_MB, 128) * 1024 * 1024,
   logLevel: process.env.LOG_LEVEL || 'info',
   // Optional egress proxy for voice/LLM HTTP calls (e.g. the local 129 mihomo).

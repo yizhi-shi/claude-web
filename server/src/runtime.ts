@@ -93,6 +93,20 @@ function parentKeyOf(parentToolUseId: unknown): string {
   return typeof parentToolUseId === 'string' && parentToolUseId ? parentToolUseId : 'main';
 }
 
+function toolDetail(name: string, input: Record<string, unknown> | undefined): string | undefined {
+  if (!input) return undefined;
+  for (const key of ['command', 'description', 'file_path', 'path', 'pattern', 'query', 'url']) {
+    const value = input[key];
+    if (typeof value === 'string' && value.trim()) return truncate(value.trim(), 180);
+  }
+  try {
+    const json = JSON.stringify(input);
+    return json && json !== '{}' ? truncate(json, 180) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 function questionOptions(value: unknown): QuestionOption[] {
   if (!Array.isArray(value)) return [];
   const options: QuestionOption[] = [];
@@ -349,10 +363,10 @@ export class ClaudeRuntime {
   private rateLimits = new Map<string, RateLimitView>();
   private usage?: TurnUsageView;
   private effort?: EffortLevel;
-  private currentTool?: { name: string; toolUseId?: string; startedAt: number; elapsedSeconds?: number };
+  private currentTool?: { name: string; toolUseId?: string; startedAt: number; elapsedSeconds?: number; detail?: string };
   private activeTools = new Map<
     string,
-    { name: string; startedAt: number; elapsedSeconds?: number }
+    { name: string; startedAt: number; elapsedSeconds?: number; detail?: string }
   >();
   private eventSubscribers = new Set<(event: UiEvent) => void>();
   private stateSubscribers = new Set<() => void>();
@@ -393,6 +407,7 @@ export class ClaudeRuntime {
     // a session model. That keeps Web sessions aligned with the user's config.
     const settingsModel = readClaudeModelSettings(this.cwd).configured;
     const modelToRequest = this.modelOverride ?? settingsModel;
+    if (!this.model && modelToRequest) this.model = modelToRequest;
     const claudeBin = resolveClaudeBin();
     try {
       this.q = query({
@@ -1141,11 +1156,13 @@ export class ClaudeRuntime {
     for (const block of blocks) {
       if (block.type === 'tool_use' && block.name) {
         const toolUseId = block.id ?? `${block.name}:${Date.now()}`;
-        this.activeTools.set(toolUseId, { name: block.name, startedAt: Date.now() });
+        const detail = toolDetail(block.name, block.input as Record<string, unknown> | undefined);
+        this.activeTools.set(toolUseId, { name: block.name, startedAt: Date.now(), detail });
         this.currentTool = {
           name: block.name,
           toolUseId: block.id,
           startedAt: Date.now(),
+          detail,
         };
       }
     }
@@ -1468,6 +1485,7 @@ export class ClaudeRuntime {
               toolUseId: remaining[0],
               startedAt: remaining[1].startedAt,
               elapsedSeconds: remaining[1].elapsedSeconds,
+              detail: remaining[1].detail,
             }
           : undefined;
       }
@@ -1825,8 +1843,9 @@ export class ClaudeRuntime {
   async setEffort(effort: EffortLevel | undefined): Promise<void> {
     const q = this.q;
     if (!q || this.stopped) throw new Error('会话未运行，无法切换推理强度');
-    await q.applyFlagSettings({ effortLevel: effort ?? null });
-    this.effort = effort;
+    const target = effort ?? config.defaultEffort;
+    await q.applyFlagSettings({ effortLevel: target ?? null });
+    this.effort = target;
     this.options2.onMeta({ effort });
     this.notifyState(true);
   }

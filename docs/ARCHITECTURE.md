@@ -87,7 +87,7 @@ data/
 
 ## 模型设置
 
-`claudeSettings.ts` 每次按需读取 `~/.claude/settings.json`、项目 `.claude/settings.json` 与 `settings.local.json`（`CLAUDE_CONFIG_DIR` 优先），local > project > user 取顶层 `model`，并把 `haiku` / `sonnet` / `opus` 通过 `ANTHROPIC_DEFAULT_*_MODEL` 解析为实际模型。CLI 内部 `ANTHROPIC_MODEL` 的优先级高于 settings 顶层 `model`，因此 runtime 启动时会把 settings 模型显式传给 query；只有用户新建/切换模型才写入 `SessionMeta.model`（`modelExplicit: true`），init 返回的实际模型只用于状态展示，不落成会话覆盖值。`/api/config` 也走同一个读取器，所以修改 settings 后刷新页面即可生效。
+`claudeSettings.ts` 每次按需读取 `~/.claude/settings.json`、项目 `.claude/settings.json` 与 `settings.local.json`（`CLAUDE_CONFIG_DIR` 优先），local > project > user 取顶层 `model`，并把 `haiku` / `sonnet` / `opus` 通过 `ANTHROPIC_DEFAULT_*_MODEL` 解析为实际模型；旁问在没有显式会话模型时也回退到这个默认值（例如 `deepseek-last`）。CLI 内部 `ANTHROPIC_MODEL` 的优先级高于 settings 顶层 `model`，因此 runtime 启动时会把 settings 模型显式传给 query；只有用户新建/切换模型才写入 `SessionMeta.model`（`modelExplicit: true`），init 返回的实际模型只用于状态展示，不落成会话覆盖值。`/api/config` 也走同一个读取器，所以修改 settings 后刷新页面即可生效。
 
 ## 检查点与回退
 
@@ -143,9 +143,9 @@ UI 只消费稳定事件，不直接解析 SDK 原始消息：
 
 ## 任务与用量
 
-后台任务来自 `task_started/progress/updated/notification` 与 `background_tasks_changed`，保存在 `ClaudeRuntime.tasks` 并通过 `session.state` 下发。任务抽屉对运行中任务提供 `POST /api/sessions/:id/tasks/:taskId/stop`，服务端调用 SDK `stopTask()`；停止结果由后续 task 事件确认。`STOP` 的 interrupt receipt 中的 `still_queued` 会提示仍有追加消息会在下一回合执行。
+后台任务来自 `task_started/progress/updated/notification` 与 `background_tasks_changed`，保存在 `ClaudeRuntime.tasks` 并通过 `session.state` 下发；前台工具来自 `activeTools/currentTool`，带命令或文件摘要。任务抽屉同时显示两类活动，对后台任务提供 `POST /api/sessions/:id/tasks/:taskId/stop`（SDK `stopTask()`），对前台工具提供“停止当前回合”；停止结果由后续事件确认。`STOP` 的 interrupt receipt 中的 `still_queued` 会提示仍有追加消息会在下一回合执行。
 
-每回合 `result.usage` 解析为 `TurnUsageView`（输入/输出、cache read/write、5m/1h 缓存写入），并持久化到 `SessionMeta.usage`；状态页显示缓存命中率和缓存有效期估计。`rate_limit_event` 写入 `state.rateLimits`，状态页展示 5h/7d 利用率与重置时间。推理强度通过 SDK `Options.effort` 启动、`applyFlagSettings({ effortLevel })` 会话内切换，`SessionMeta.effort` 持久化；Max 仅本会话。
+每回合 `result.usage` 解析为 `TurnUsageView`（输入/输出、cache read/write、5m/1h 缓存写入），并持久化到 `SessionMeta.usage`；状态页显示缓存命中率和缓存有效期估计。`rate_limit_event` 写入 `state.rateLimits`，状态页展示 5h/7d 利用率与重置时间。推理强度通过 `DEFAULT_EFFORT`（默认 max）作为会话默认，启动时传 SDK `Options.effort`，运行中通过 `applyFlagSettings({ effortLevel })` 切换，`SessionMeta.effort` 持久化；Max 仅本会话。
 
 ## 语音链路
 

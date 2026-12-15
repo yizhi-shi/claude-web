@@ -65,13 +65,12 @@ const modelPresets = [
 
 const customModel = ref(props.state?.model ?? '');
 
-const effortLevels: Array<{ value: EffortLevel | 'default'; label: string; hint: string }> = [
-  { value: 'default', label: '默认', hint: '由模型和 settings 决定' },
+const effortLevels: Array<{ value: EffortLevel; label: string; hint: string }> = [
   { value: 'low', label: '低', hint: '低' },
   { value: 'medium', label: '中', hint: '中' },
   { value: 'high', label: '高', hint: '高' },
   { value: 'xhigh', label: '很高', hint: '很高' },
-  { value: 'max', label: 'Max', hint: '最高（仅本会话）' },
+  { value: 'max', label: 'Max', hint: '最高（默认）' },
 ];
 
 const cacheHitPercent = computed(() => {
@@ -224,21 +223,19 @@ function categoryWidth(tokens: number | undefined): string {
               v-for="level in effortLevels"
               :key="level.value"
               class="effort-option"
-              :class="{
-                active:
-                  level.value === 'default'
-                    ? !state?.effort
-                    : state?.effort === level.value,
-              }"
+              :class="{ active: state?.effort === level.value }"
               :disabled="modelBusy"
               :title="t(level.hint)"
-              @click="emit('apply-effort', level.value === 'default' ? null : level.value)"
+              @click="emit('apply-effort', level.value)"
             >
               {{ t(level.label) }}
             </button>
           </div>
           <p class="popover-note">
             {{ t('仅对支持 effort 的模型生效；Max 只作用于当前会话，不写入 settings。') }}
+            <template v-if="appConfig?.defaultEffort">
+              {{ t('服务端默认：{level}', { level: appConfig.defaultEffort }) }}
+            </template>
           </p>
         </template>
 

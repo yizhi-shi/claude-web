@@ -22,11 +22,11 @@
 | 工具结果图片预览 | ✅ | ✅ | Read/截图等工具返回的 image block 落盘到 `data/tool-images`；工具卡缩略图 + 页内 lightbox + 新标签打开；需登录 |
 | 工具输出文本预览 | ✅ | ✅ | 完整输出以 `text/plain` Blob 在新标签打开；Bash ANSI 转义会剥离 |
 | 会话列表状态 | ✅ | ✅ | 运行中 / 等待审批 / 空闲 / 停止 / 异常 |
-| 后台任务/子代理状态 | ✅ | ✅ | task_started/progress/updated/notification；右侧任务抽屉显示耗时、最近工具、token，可停止运行中的任务 |
+| 后台任务/子代理状态 | ✅ | ✅ | task_started/progress/updated/notification；右侧任务抽屉显示当前前台工具（含命令/文件摘要）、耗时、最近工具、token，并可停止当前回合或后台任务 |
 | 上下文用量 / 费用 | ✅ | ✅ | `getContextUsage` + `total_cost_usd`；状态页显示上回合 token、缓存读取/写入、5m/1h 缓存有效期 |
 | 上下文压缩提示 | ✅ | ✅ | status / compact_boundary 事件 |
 | 计划用量限额 | ✅ | ✅ | 消费 `rate_limit_event`；状态页显示 5h/7d 利用率与重置时间，接近/达到上限时提示 |
-| 推理强度 | ✅ | ✅ | 模型面板提供 low/medium/high/xhigh/max；会话内 `applyFlagSettings` 生效，Max 不写入 settings |
+| 推理强度 | ✅ | ✅ | 模型面板提供 low/medium/high/xhigh/max；默认 `DEFAULT_EFFORT=max`，会话内 `applyFlagSettings` 生效，Max 不写入 settings |
 | 草稿与查找 | ✅ | ✅ | 草稿按会话持久化，刷新/切会话恢复；Ctrl/Cmd+F 会话内查找、上一处/下一处、上一条/下一条提问 |
 | 完成通知 | ✅ | ✅ | 标签页标题 badge 始终显示运行/待处理；用户开启桌面通知后，后台标签页完成或等待审批时通知 |
 | 斜杠命令 | ✅ | ✅ | init 的 `slash_commands` + 内置菜单；`/model`、`/context`、`/usage`、`/status`、`/permissions`、`/config`、`/mcp`、`/agents`、`/help` 由 Web 原生面板处理，其余交给 CLI |

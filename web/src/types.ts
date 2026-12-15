@@ -205,8 +205,8 @@ export interface SessionRuntimeState {
   updatedAt?: string;
   costUsd?: number;
   turnStartedAt?: number;
-  currentTool?: { name: string; toolUseId?: string; startedAt: number; elapsedSeconds?: number };
-  activeTools?: { name: string; toolUseId?: string; startedAt: number; elapsedSeconds?: number }[];
+  currentTool?: { name: string; toolUseId?: string; startedAt: number; elapsedSeconds?: number; detail?: string };
+  activeTools?: { name: string; toolUseId?: string; startedAt: number; elapsedSeconds?: number; detail?: string }[];
   tasks: TaskView[];
   rateLimits?: RateLimitView[];
   usage?: TurnUsageView;
@@ -399,6 +399,7 @@ export interface AppConfig {
     baseUrl: string;
   };
   defaultPermissionMode: PermissionMode;
+  defaultEffort?: EffortLevel | null;
   defaultTheme: 'system' | 'dark' | 'light';
   defaultRoot: string;
   idleMinutes: number;

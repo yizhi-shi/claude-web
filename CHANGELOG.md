@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.17.1 — 2026-12-15
+
+- The task drawer now shows foreground tool calls as well as background tasks. “Currently running” lists the active tool name, command/file detail (for example `Bash sleep 20`) and elapsed time, and offers “Stop current turn”. The header task count includes active tools, so clicking “Tasks” during a normal running turn is no longer an empty drawer.
+- Added `DEFAULT_EFFORT` (default `max`). New and resumed sessions use max reasoning effort unless the session has an explicit effort override; set `DEFAULT_EFFORT=none` to let the model/CLI decide. The model panel shows low/medium/high/xhigh/max and displays the server default.
+- Active tool details are carried through `currentTool`/`activeTools` state and refreshed after reconnects.
+- Runtime and side-question defaults now fall back to the settings model (`~/.claude/settings.json` top-level `model`, e.g. `deepseek-last`) when a session has no explicit override, instead of leaving the model unset or using a stale runtime value.
+- Extended `.smoke/task-drawer-live-test.mjs` to verify a foreground `sleep 20` tool appears in the drawer, and `phase-b-ui-test.mjs` to assert new sessions default to Max effort.
+- Added `.smoke/notification-ui-test.mjs`: real-model turn verifies the running title badge, the completion notification, the pending-approval title badge and the approval notification while the tab is hidden; also added `.smoke/default-model-live-test.mjs` verifying `model: deepseek-last` from settings wins over `ANTHROPIC_MODEL`.
+
 ## 0.17.0 — 2026-12-15
 
 - Reorganized the workbench layout. Desktop now uses a 264 px sidebar, a shared 900 px content spine for the chat transcript and composer, and a two-tier chat header (title/status/actions, then path/cost/context/model/permissions). On phones, recent sessions come before the new-session form, the permission/model fields collapse under “Advanced settings”, and the sidebar footer is a compact action row.

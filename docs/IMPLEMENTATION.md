@@ -191,9 +191,10 @@ CLI 对未拦截命令返回的 assistant 消息可能带 `model: "<synthetic>"`
 
 ### 任务、用量与推理强度
 
-- `task_started/progress/updated/notification` 和 `background_tasks_changed` 映射到 `ClaudeRuntime.tasks`；`session.state.tasks` 下发。任务抽屉可停止运行中的任务：`POST /api/sessions/:id/tasks/:taskId/stop` → `manager.stopTask()` → SDK `Query.stopTask()`；停止结果由后续任务事件确认。
+- `task_started/progress/updated/notification` 和 `background_tasks_changed` 映射到 `ClaudeRuntime.tasks`；前台工具通过 `currentTool/activeTools` 下发，并附带命令/文件摘要。任务抽屉同时显示前台工具和后台任务；后台任务可停止：`POST /api/sessions/:id/tasks/:taskId/stop` → `manager.stopTask()` → SDK `Query.stopTask()`；前台工具用“停止当前回合”。停止结果由后续任务事件确认。
 - `result.usage` 解析为 `TurnUsageView`，写入 `SessionMeta.usage`，重连/重启后仍能在状态页显示；`rate_limit_event` 存入 `state.rateLimits`，状态页显示 5h/7d 利用率与重置时间。
-- 推理强度：新会话把 `SessionMeta.effort` 传给 SDK `Options.effort`；运行中 `POST /api/sessions/:id/effort` → `Query.applyFlagSettings({ effortLevel })`；`max` 只作用于当前会话，不写入 settings。
+- 推理强度：`DEFAULT_EFFORT`（默认 max）作为会话默认；新会话/恢复会话把 `SessionMeta.effort ?? DEFAULT_EFFORT` 传给 SDK `Options.effort`；运行中 `POST /api/sessions/:id/effort` → `Query.applyFlagSettings({ effortLevel })`；`max` 只作用于当前会话，不写入 settings。
+- 默认模型：runtime 启动前先用 `readClaudeModelSettings(cwd).configured` 填 `state.model`（例如 `deepseek-last`），CLI init 返回实际值后覆盖；旁问优先使用显式会话模型，否则使用当前 settings 默认值，再回退 runtime/meta。
 - 模型面板同时显示缓存读取/写入、缓存命中率、5m/1h 有效期估计；上下文刷新使用 `getContextUsage({ detail: 'summary' })`。
 
 ### 历史分页、追加消息与运行中发送

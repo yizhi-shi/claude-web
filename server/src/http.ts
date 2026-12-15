@@ -386,6 +386,7 @@ export function registerHttp(app: FastifyInstance, manager: SessionManager): voi
         baseUrl: modelSettings.baseUrl,
       },
       defaultPermissionMode: config.defaultPermissionMode,
+      defaultEffort: config.defaultEffort ?? null,
       defaultTheme: getThemePreference(),
       idleMinutes: Math.round(config.idleMs / 60_000),
       permissionTimeoutMinutes: Math.round(config.permissionTimeoutMs / 60_000),

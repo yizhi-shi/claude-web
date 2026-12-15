@@ -43,8 +43,8 @@ Claude Code 的交互通常发生在终端或 IDE 里。离开电脑、想用手
 - 权限审批支持允许一次、允许本会话、拒绝；超时自动拒绝。
 - `AskUserQuestion` 和计划确认（`ExitPlanMode`）使用原生面板，刷新后仍可继续回答。
 - 运行中发送的消息会立即进入对话，CLI 确认后自动清除「已追加」标记。
-- 后台任务右侧抽屉：进行中/已完成、耗时、最近工具、token 用量，可停止运行中的任务；完成或等待审批时可通过标题 badge/桌面通知提醒。
-- 状态面板显示缓存命中、缓存读写、5m/1h 有效期估计和 5h/7d 限额；模型面板可切换推理强度（low/medium/high/xhigh/max）。
+- 任务右侧抽屉：当前前台工具（含命令/文件摘要）与后台任务，进行中/已完成、耗时、最近工具、token 用量；可停止当前回合或后台任务；完成或等待审批时可通过标题 badge/桌面通知提醒。
+- 状态面板显示缓存命中、缓存读写、5m/1h 有效期估计和 5h/7d 限额；模型面板可切换推理强度（low/medium/high/xhigh/max），默认 `DEFAULT_EFFORT=max`。
 - 工具结果里的图片可以在页内预览，工具文本输出可以在新标签页以纯文本打开。
 
 **输入**
@@ -220,6 +220,7 @@ systemctl --user restart claude-web
 | `ALLOWED_ROOTS` | 用户 home | 允许作为工作区的根目录，逗号分隔 |
 | `DEFAULT_WORKSPACE` | 第一个允许根目录 | 新建会话的默认目录（必须在允许范围内） |
 | `DEFAULT_PERMISSION_MODE` | `default` | 新会话默认权限；个人可信设备可用 `bypassPermissions` |
+| `DEFAULT_EFFORT` | `max` | 新会话/恢复会话默认推理强度（`low`/`medium`/`high`/`xhigh`/`max`）；设为 `none` 交回模型决定 |
 | `DEFAULT_THEME` | `system` | 登录页与新浏览器的默认外观：`system` / `dark` / `light` |
 | `SESSION_IDLE_MINUTES` | `30` | 空闲多久后休眠后台 CLI；再次发送自动恢复 |
 | `PERMISSION_TIMEOUT_MINUTES` | `30` | 审批超时自动拒绝 |

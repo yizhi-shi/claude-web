@@ -2139,7 +2139,7 @@ onUnmounted(() => {
         :context-title="contextTitle"
         :side-open="sideOpen"
         :elapsed-text="elapsedText"
-        :task-count="activeTasks.length"
+        :task-count="activeTasks.length + activeToolList.length"
         @back="router.push('/')"
         @toggle-side="toggleSide"
         @toggle-settings="toggleSessionSettings"
@@ -2447,10 +2447,15 @@ onUnmounted(() => {
       <TaskDrawer
         :open="tasksOpen"
         :tasks="state?.tasks ?? []"
+        :active-tools="activeToolList"
+        :current-tool="state?.currentTool"
+        :status-detail="state?.statusDetail"
+        :stopping="stopping"
         :busy-task="taskBusy"
         :notifications-enabled="notificationsEnabled"
         @close="tasksOpen = false"
         @stop="stopTask"
+        @stop-turn="interrupt"
         @enable-notifications="enableNotifications"
       />
 

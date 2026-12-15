@@ -43,8 +43,8 @@ It is not a browser terminal or a full IDE. The goal is to make Claude Code sess
 - Permission approvals for once, this session or deny, with automatic denial on timeout.
 - Native panels for `AskUserQuestion` and plan approval (`ExitPlanMode`); pending questions survive a refresh.
 - Messages sent during a running turn appear immediately and are confirmed once the CLI echoes their UUID.
-- A background-task drawer shows running/completed tasks, duration, last tool and token usage, and can stop running tasks. The tab title and optional desktop notifications flag completion or pending approval.
-- The status panel shows cache hits, cache reads/writes, 5m/1h expiry estimates and 5h/7d limits; the model panel switches reasoning effort (low/medium/high/xhigh/max).
+- The task drawer shows foreground tools (with command/file detail) and background tasks, their status, duration, last tool and token usage; it can stop the current turn or a background task. The tab title and optional desktop notifications flag completion or pending approval.
+- The status panel shows cache hits, cache reads/writes, 5m/1h expiry estimates and 5h/7d limits; the model panel switches reasoning effort (low/medium/high/xhigh/max), with `DEFAULT_EFFORT=max` by default.
 - Images returned by tools render as thumbnails with an in-page lightbox; full tool output opens as plain text in a new tab.
 
 **Input**
@@ -220,6 +220,7 @@ Acceptance: health returns ok, the service is active, port 8010 is listening, an
 | `ALLOWED_ROOTS` | User home | Roots allowed as workspaces, comma-separated |
 | `DEFAULT_WORKSPACE` | First allowed root | Default directory for new sessions (must be allowed) |
 | `DEFAULT_PERMISSION_MODE` | `default` | Default permission mode for new sessions; personal trusted machines may use `bypassPermissions` |
+| `DEFAULT_EFFORT` | `max` | Default reasoning effort for new/resumed sessions (`low`/`medium`/`high`/`xhigh`/`max`); use `none` to let the model decide |
 | `DEFAULT_THEME` | `system` | Default appearance for the login page and new browsers: `system` / `dark` / `light` |
 | `SESSION_IDLE_MINUTES` | `30` | Idle minutes before the background CLI sleeps; sending again resumes it |
 | `PERMISSION_TIMEOUT_MINUTES` | `30` | Automatically deny approvals after this timeout |

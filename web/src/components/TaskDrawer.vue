@@ -8,6 +8,10 @@ import Icon from './Icon.vue';
 const props = defineProps<{
   open: boolean;
   tasks: TaskView[];
+  activeTools?: { name: string; toolUseId?: string; startedAt: number; elapsedSeconds?: number; detail?: string }[];
+  currentTool?: { name: string; toolUseId?: string; startedAt: number; elapsedSeconds?: number; detail?: string };
+  statusDetail?: string;
+  stopping?: boolean;
   busyTask?: string;
   notificationsEnabled?: boolean;
 }>();
@@ -15,6 +19,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   close: [];
   stop: [taskId: string];
+  'stop-turn': [];
   'enable-notifications': [];
 }>();
 
@@ -25,6 +30,12 @@ let timer: number | undefined;
 const activeTasks = computed(() =>
   props.tasks.filter((task) => task.status === 'running' || task.status === 'pending'),
 );
+const activeToolItems = computed(() => {
+  const tools = props.activeTools ?? [];
+  if (tools.length > 0) return tools;
+  return props.currentTool ? [props.currentTool] : [];
+});
+const activeCount = computed(() => activeTasks.value.length + activeToolItems.value.length);
 const doneTasks = computed(() =>
   props.tasks.filter((task) => task.status !== 'running' && task.status !== 'pending'),
 );
@@ -38,6 +49,11 @@ const labels: Record<string, string> = {
   killed: '已停止',
   paused: '已暂停',
 };
+
+function toolDuration(tool: { startedAt: number; elapsedSeconds?: number }): string {
+  if (typeof tool.elapsedSeconds === 'number') return `${Math.round(tool.elapsedSeconds)}s`;
+  return duration({ startedAt: tool.startedAt, status: 'running' } as TaskView);
+}
 
 function duration(task: TaskView): string {
   const end = task.endTime ?? (task.status === 'running' || task.status === 'pending' ? now.value : undefined);
@@ -80,7 +96,7 @@ onUnmounted(() => {
         @click="filter = 'active'"
       >
         {{ t('进行中') }}
-        <span v-if="activeTasks.length" class="task-count">{{ activeTasks.length }}</span>
+        <span v-if="activeCount" class="task-count">{{ activeCount }}</span>
       </button>
       <button
         class="task-tab"
@@ -95,6 +111,22 @@ onUnmounted(() => {
     </div>
 
     <div class="task-list">
+      <section v-if="filter === 'active' && activeToolItems.length > 0" class="task-running-tools">
+        <div class="task-section-title">{{ t('当前正在执行') }}</div>
+        <div v-for="tool in activeToolItems" :key="tool.toolUseId ?? tool.name" class="task-tool-row">
+          <span class="task-dot running" />
+          <span class="task-tool-name">
+            {{ tool.name }}
+            <small v-if="tool.detail">{{ tool.detail }}</small>
+          </span>
+          <span class="task-tool-time">{{ toolDuration(tool) }}</span>
+        </div>
+        <p v-if="statusDetail" class="task-summary">{{ statusDetail }}</p>
+        <button class="mini-action danger" :disabled="stopping" @click="emit('stop-turn')">
+          {{ stopping ? t('停止中…') : t('停止当前回合') }}
+        </button>
+      </section>
+
       <article v-for="task in visible" :key="task.id" class="task-card" :class="task.status">
         <div class="task-card-head">
           <span class="task-dot" :class="task.status" />
@@ -126,9 +158,9 @@ onUnmounted(() => {
         </div>
       </article>
 
-      <div v-if="visible.length === 0" class="task-empty">
+      <div v-if="visible.length === 0 && (filter === 'done' || activeToolItems.length === 0)" class="task-empty">
         <Icon name="activity" :size="22" />
-        <p>{{ filter === 'active' ? t('当前没有运行中的后台任务') : t('还没有已完成的任务') }}</p>
+        <p>{{ filter === 'active' ? t('当前没有运行中的任务') : t('还没有已完成的任务') }}</p>
       </div>
     </div>
 

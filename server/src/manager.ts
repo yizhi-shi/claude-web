@@ -202,7 +202,7 @@ export class SessionManager {
       claudeSessionId: meta.claudeSessionId,
       permissionMode: meta.permissionMode,
       model: this.sessionModelOverride(meta),
-      effort: meta.effort,
+      effort: (meta.effort ?? config.defaultEffort) as 'low' | 'medium' | 'high' | 'xhigh' | 'max' | undefined,
       title: meta.title,
       transcript: this.transcript,
       toolImages: this.toolImages,
@@ -349,6 +349,7 @@ export class SessionManager {
       modelExplicit: input.model?.trim() ? true : undefined,
       createdAt: nowIso(),
       updatedAt: nowIso(),
+      effort: config.defaultEffort as 'low' | 'medium' | 'high' | 'xhigh' | 'max' | undefined,
       status: 'new',
     };
     return this.index.upsert(meta);
@@ -529,10 +530,15 @@ export class SessionManager {
     });
     const context = buildSideContext(contextEvents, runtime?.getState());
 
+    const cwd = runtime?.cwd ?? meta.cwd;
+    const explicitModel = this.sessionModelOverride(meta);
+    const settingsModel = readClaudeModelSettings(cwd).configured;
     const raw = startSideQuestion(
       {
-        cwd: runtime?.cwd ?? meta.cwd,
-        model: runtime?.model ?? meta.model,
+        cwd,
+        // Side questions follow the session's explicit model; otherwise the
+        // current settings default (e.g. deepseek-last), then the live runtime.
+        model: explicitModel ?? settingsModel ?? runtime?.model ?? meta.model,
         context,
       },
       clean,
@@ -800,7 +806,7 @@ export class SessionManager {
       updatedAt: meta.updatedAt,
       costUsd: meta.costUsd,
       usage: meta.usage,
-      effort: meta.effort,
+      effort: (meta.effort ?? config.defaultEffort) as 'low' | 'medium' | 'high' | 'xhigh' | 'max' | undefined,
       tasks: [],
       pendingPermissions: [],
       pendingQuestions: [],
