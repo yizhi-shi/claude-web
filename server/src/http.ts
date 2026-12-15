@@ -700,6 +700,30 @@ export function registerHttp(app: FastifyInstance, manager: SessionManager): voi
     return { events, state: manager.state(id), lastSeq, firstSeq, hasMore };
   });
 
+  authed(app, 'POST', '/api/sessions/:id/effort', async (req, reply, user) => {
+    const { id } = req.params as { id: string };
+    const body = req.body as { effort?: unknown } | undefined;
+    const raw = typeof body?.effort === 'string' ? body.effort.trim() : '';
+    const effort =
+      raw === 'low' || raw === 'medium' || raw === 'high' || raw === 'xhigh' || raw === 'max'
+        ? raw
+        : undefined;
+    if (raw && !effort) return reply.code(400).send({ error: '无效的推理强度' });
+    await manager.setEffort(id, effort);
+    audit('session.effort', { id, effort: effort ?? null, by: user.username }, req.ip);
+    return { ok: true, effort: effort ?? null };
+  });
+
+  authed(app, 'POST', '/api/sessions/:id/tasks/:taskId/stop', async (req, reply, user) => {
+    const { id, taskId } = req.params as { id: string; taskId: string };
+    if (!/^[A-Za-z0-9_.:-]{1,200}$/.test(taskId)) {
+      return reply.code(400).send({ error: '无效的任务 ID' });
+    }
+    await manager.stopTask(id, taskId);
+    audit('session.task.stop', { id, taskId, by: user.username }, req.ip);
+    return { ok: true };
+  });
+
   authed(app, 'GET', '/api/sessions/:id/context', async (req) => {
     const { id } = req.params as { id: string };
     await manager.ensureTranscript(id);

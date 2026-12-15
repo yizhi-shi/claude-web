@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import { t } from '../i18n';
 import type {
   AppConfig,
+  EffortLevel,
   ExtensionsView,
   McpServerView,
   PermissionMode,
@@ -33,6 +34,7 @@ const emit = defineEmits<{
   'update:tab': [tab: SettingsTab];
   'apply-model': [value: string];
   'apply-mode': [mode: PermissionMode];
+  'apply-effort': [level: EffortLevel | null];
   'refresh-context': [];
   'refresh-extensions': [];
   'reconnect-mcp': [server: McpServerView];
@@ -62,6 +64,51 @@ const modelPresets = [
 ];
 
 const customModel = ref(props.state?.model ?? '');
+
+const effortLevels: Array<{ value: EffortLevel | 'default'; label: string; hint: string }> = [
+  { value: 'default', label: '默认', hint: '由模型和 settings 决定' },
+  { value: 'low', label: '低', hint: '低' },
+  { value: 'medium', label: '中', hint: '中' },
+  { value: 'high', label: '高', hint: '高' },
+  { value: 'xhigh', label: '很高', hint: '很高' },
+  { value: 'max', label: 'Max', hint: '最高（仅本会话）' },
+];
+
+const cacheHitPercent = computed(() => {
+  const usage = props.state?.usage;
+  if (!usage) return 0;
+  const read = usage.cacheReadTokens ?? 0;
+  const total = (usage.inputTokens ?? 0) + read + (usage.cacheCreationTokens ?? 0);
+  return total > 0 ? Math.round((read / total) * 100) : 0;
+});
+
+const cacheExpiry = computed(() => {
+  const usage = props.state?.usage;
+  if (!usage?.at) return '';
+  const parts: string[] = [];
+  if ((usage.cacheWrite5mTokens ?? 0) > 0) {
+    parts.push(`5m ${new Date(usage.at + 5 * 60_000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`);
+  }
+  if ((usage.cacheWrite1hTokens ?? 0) > 0) {
+    parts.push(`1h ${new Date(usage.at + 60 * 60_000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`);
+  }
+  return parts.join(' · ');
+});
+
+function rateLimitLabel(type: string | undefined): string {
+  if (type === 'five_hour') return t('5 小时限额');
+  if (type === 'seven_day') return t('7 天限额');
+  if (type === 'seven_day_opus') return t('7 天 Opus 限额');
+  if (type === 'seven_day_sonnet') return t('7 天 Sonnet 限额');
+  if (type === 'overage') return t('超额用量');
+  return t('用量限额');
+}
+
+function rateLimitValue(limit: { utilization?: number; resetsAt?: number }): string {
+  const percent = typeof limit.utilization === 'number' ? `${Math.round(limit.utilization * 100)}%` : '—';
+  if (!limit.resetsAt) return percent;
+  return `${percent} · ${new Date(limit.resetsAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+}
 
 function saveModel(): void {
   emit('apply-model', customModel.value);
@@ -169,6 +216,29 @@ function categoryWidth(tokens: number | undefined): string {
           </button>
           <p class="popover-note">
             {{ t('模型别名由 Claude Code CLI 解释；可用 sonnet / opus / haiku / fable / best / 1M 变体 / opusplan，或填写完整模型 ID。') }}
+          </p>
+          <div class="popover-sep" />
+          <span class="mini-label">{{ t('推理强度') }}</span>
+          <div class="effort-list">
+            <button
+              v-for="level in effortLevels"
+              :key="level.value"
+              class="effort-option"
+              :class="{
+                active:
+                  level.value === 'default'
+                    ? !state?.effort
+                    : state?.effort === level.value,
+              }"
+              :disabled="modelBusy"
+              :title="t(level.hint)"
+              @click="emit('apply-effort', level.value === 'default' ? null : level.value)"
+            >
+              {{ t(level.label) }}
+            </button>
+          </div>
+          <p class="popover-note">
+            {{ t('仅对支持 effort 的模型生效；Max 只作用于当前会话，不写入 settings。') }}
           </p>
         </template>
 
@@ -305,6 +375,34 @@ function categoryWidth(tokens: number | undefined): string {
             <div v-if="state?.costUsd" class="popover-meta">
               <span>费用</span>
               <code>{{ formatCost(state.costUsd) }}</code>
+            </div>
+            <div v-if="state?.usage?.totalTokens" class="popover-meta">
+              <span>上回合 token</span>
+              <code>{{ formatTokens(state.usage.totalTokens) }}</code>
+            </div>
+            <div v-if="state?.usage && (state.usage.cacheReadTokens || state.usage.cacheCreationTokens)" class="popover-meta">
+              <span>缓存命中</span>
+              <code>{{ cacheHitPercent }}%</code>
+            </div>
+            <div v-if="state?.usage?.cacheReadTokens" class="popover-meta">
+              <span>缓存读取</span>
+              <code>{{ formatTokens(state.usage.cacheReadTokens) }}</code>
+            </div>
+            <div v-if="state?.usage && (state.usage.cacheWrite5mTokens || state.usage.cacheWrite1hTokens)" class="popover-meta">
+              <span>缓存写入</span>
+              <code>
+                <template v-if="state.usage.cacheWrite5mTokens">5m {{ formatTokens(state.usage.cacheWrite5mTokens) }}</template>
+                <template v-if="state.usage.cacheWrite5mTokens && state.usage.cacheWrite1hTokens"> · </template>
+                <template v-if="state.usage.cacheWrite1hTokens">1h {{ formatTokens(state.usage.cacheWrite1hTokens) }}</template>
+              </code>
+            </div>
+            <div v-if="cacheExpiry" class="popover-meta">
+              <span>缓存有效期</span>
+              <code>{{ cacheExpiry }}</code>
+            </div>
+            <div v-for="limit in state?.rateLimits ?? []" :key="limit.rateLimitType" class="popover-meta">
+              <span>{{ rateLimitLabel(limit.rateLimitType) }}</span>
+              <code>{{ rateLimitValue(limit) }}</code>
             </div>
             <div v-if="state?.activeTools?.length" class="popover-meta">
               <span>活动工具</span>

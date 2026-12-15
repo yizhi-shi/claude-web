@@ -202,6 +202,7 @@ export class SessionManager {
       claudeSessionId: meta.claudeSessionId,
       permissionMode: meta.permissionMode,
       model: this.sessionModelOverride(meta),
+      effort: meta.effort,
       title: meta.title,
       transcript: this.transcript,
       toolImages: this.toolImages,
@@ -464,6 +465,7 @@ export class SessionManager {
         cwd,
         title,
         model: source.model,
+        effort: source.effort,
         permissionMode: source.permissionMode,
         createdAt: nowIso(),
         updatedAt: nowIso(),
@@ -620,6 +622,21 @@ export class SessionManager {
     this.emitState(id);
   }
 
+  async setEffort(id: string, effort: 'low' | 'medium' | 'high' | 'xhigh' | 'max' | undefined): Promise<void> {
+    const meta = this.index.get(id);
+    if (!meta || meta.deletedAt) throw new HttpError(404, '会话不存在');
+    const runtime = this.runtime(id);
+    if (runtime) await runtime.setEffort(effort);
+    this.index.update(id, { effort });
+    this.emitState(id);
+  }
+
+  async stopTask(id: string, taskId: string): Promise<void> {
+    const runtime = this.runtime(id);
+    if (!runtime) throw new HttpError(409, '会话未运行，无法停止后台任务');
+    await runtime.stopTask(taskId);
+  }
+
   async rename(id: string, title: string): Promise<SessionMeta> {
     const clean = title.replace(/[\u0000-\u001f\u007f]/g, '').trim();
     if (!clean) throw new HttpError(400, '会话标题不能为空');
@@ -758,6 +775,8 @@ export class SessionManager {
         createdAt: meta?.createdAt,
         updatedAt: meta?.updatedAt,
         costUsd: state.costUsd ?? meta?.costUsd,
+        usage: state.usage ?? meta?.usage,
+        effort: state.effort ?? meta?.effort,
       };
     }
     if (!meta) throw new HttpError(404, '会话不存在');
@@ -780,6 +799,8 @@ export class SessionManager {
       createdAt: meta.createdAt,
       updatedAt: meta.updatedAt,
       costUsd: meta.costUsd,
+      usage: meta.usage,
+      effort: meta.effort,
       tasks: [],
       pendingPermissions: [],
       pendingQuestions: [],

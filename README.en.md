@@ -43,18 +43,21 @@ It is not a browser terminal or a full IDE. The goal is to make Claude Code sess
 - Permission approvals for once, this session or deny, with automatic denial on timeout.
 - Native panels for `AskUserQuestion` and plan approval (`ExitPlanMode`); pending questions survive a refresh.
 - Messages sent during a running turn appear immediately and are confirmed once the CLI echoes their UUID.
+- A background-task drawer shows running/completed tasks, duration, last tool and token usage, and can stop running tasks. The tab title and optional desktop notifications flag completion or pending approval.
+- The status panel shows cache hits, cache reads/writes, 5m/1h expiry estimates and 5h/7d limits; the model panel switches reasoning effort (low/medium/high/xhigh/max).
 - Images returned by tools render as thumbnails with an in-page lightbox; full tool output opens as plain text in a new tab.
 
 **Input**
 
 - `/` command and skill menu, `@` file references.
+- Drafts are saved per session and restored after reload or session switching; Ctrl/Cmd+F finds text in the conversation with previous/next match and previous/next user-prompt jumps.
 - Paste, drag or pick files. Images go to the model as image blocks, small text files are inlined, and other files are passed by absolute path.
 - Voice input through Gemini, OpenAI-compatible services, Volcengine or the browser, with whole-utterance transcription and real-time streaming.
 - `/btw` side questions: ask something mid-task without interrupting the main conversation or writing to its history. The panel resizes vertically and horizontally, remembers its size, and stays full-width on phones.
 
 **Interface and deployment**
 
-- Responsive desktop and mobile layout with light, dark and system themes.
+- Desktop layout uses a sidebar, a centered 900px content spine and an on-demand right drawer; mobile prioritizes recent sessions and collapses advanced new-session options. Light, dark and system themes are supported.
 - Chinese and English UI, following the browser language on first visit and switchable at any time.
 - MCP status, reconnect and session-scoped enable/disable, plus a read-only subagent list.
 - User-level or system-level installation with a systemd service; release bundles ship production dependencies.
@@ -69,7 +72,7 @@ It is not a browser terminal or a full IDE. The goal is to make Claude Code sess
 </p>
 <p align="center">
   <img src="docs/screenshots/chat-diff-light.png" alt="File diff and editing" width="49%" />
-  <img src="docs/screenshots/chat-dark.png" alt="Dark mode" width="49%" />
+  <img src="docs/screenshots/chat-tools-dark.png" alt="Dark mode" width="49%" />
 </p>
 <p align="center">
   <img src="docs/screenshots/settings-voice-light.png" alt="Voice settings" width="49%" />
@@ -226,7 +229,7 @@ Acceptance: health returns ok, the service is active, port 8010 is listening, an
 | `ACCOUNT_LOCK_MINUTES` | `60` | Lockout duration in minutes |
 | `SESSION_DAYS` | `7` | Login cookie lifetime in days |
 | `COOKIE_SECURE` | `auto` | `auto` / `always` / `never`; use `always` for public HTTPS |
-| `CLAUDE_BIN` | CLI bundled with the SDK | Preferred absolute CLI path; if it is stale the server falls back to a working `claude` on `PATH` or a known install location (verify with `npm run upstream`) |
+| `CLAUDE_BIN` | CLI bundled with the SDK | Preferred absolute CLI path; if it is stale the server falls back to a working `claude` on `PATH` or a known install location. When set explicitly, keep it aligned with the SDK (0.17.0 targets CLI 2.1.347); otherwise newer permission/task fields may be unavailable. Verify with `npm run upstream` |
 | `RESTART_SERVICE_NAME` | `claude-web.service` | systemd service restarted by the in-app button |
 | `RESTART_SYSTEMD_SCOPE` | `user` when `XDG_RUNTIME_DIR` is set | `user` / `system` scope for `systemd-run` |
 | `RESTART_DELAY_SECONDS` | `2` | Seconds to wait before restarting, so the browser receives the response first |

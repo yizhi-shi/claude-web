@@ -25,6 +25,7 @@ const creatingFolder = ref(false);
 const error = ref('');
 const permissionMode = ref<PermissionMode>('default');
 const model = ref('');
+const advancedOpen = ref(false);
 
 const PATH_DEBOUNCE_MS = 280;
 let pathTimer: number | undefined;
@@ -44,6 +45,13 @@ const currentModel = computed(() => appConfig.value?.models.current ?? '');
 const resolvedModel = computed(() => appConfig.value?.models.resolved ?? '');
 const customModel = computed(() => appConfig.value?.models.custom ?? '');
 const customModelName = computed(() => appConfig.value?.models.customName ?? '');
+const selectedMode = computed(() => modes.value.find((mode) => mode.value === permissionMode.value));
+const modeSummary = computed(() =>
+  selectedMode.value ? t(selectedMode.value.label) : t('默认权限'),
+);
+const modelSummary = computed(
+  () => model.value.trim() || currentModel.value || resolvedModel.value || t('默认模型'),
+);
 
 const descriptions: Record<string, string> = {
   default: '每个敏感工具都先询问你',
@@ -238,7 +246,6 @@ onMounted(async () => {
   <section id="new-session" class="panel new-session">
     <div class="panel-heading">
       <div>
-        <p class="eyebrow">NEW SESSION</p>
         <h2>{{ t('新建会话') }}</h2>
       </div>
       <span class="panel-hint">{{ t('服务端常驻') }}</span>
@@ -326,51 +333,67 @@ onMounted(async () => {
       </div>
     </div>
 
-    <div class="field-block">
-      <span class="mini-label">{{ t('权限模式') }}</span>
-      <div class="mode-grid">
-        <button
-          v-for="mode in modes"
-          :key="mode.value"
-          class="mode-card"
-          :class="{
-            active: permissionMode === mode.value,
-            danger: mode.value === 'bypassPermissions',
-          }"
-          @click="permissionMode = mode.value"
-        >
-          <span class="mode-title">{{ t(mode.label) }}</span>
-          <span class="mode-desc">{{ t(descriptions[mode.value] ?? '') }}</span>
-        </button>
-      </div>
-    </div>
-
-    <p v-if="permissionMode === 'bypassPermissions'" class="mode-warning">
-      <Icon name="alert" :size="14" />
-      {{ t('当前为跳过确认模式：Claude 会直接执行命令和文件修改。仅建议在可信环境使用，可随时在上方切换。') }}
-    </p>
-
-    <label class="field-block">
-      <span class="mini-label">{{ t('模型（可选）') }}</span>
-      <input
-        v-model="model"
-        class="text-input"
-        :placeholder="currentModel ? t('留空使用默认：{model}', { model: currentModel }) : t('留空使用默认模型')"
-        list="model-options"
-        spellcheck="false"
-      />
-      <datalist id="model-options">
-        <option v-if="currentModel" :value="currentModel" />
-        <option v-if="resolvedModel && resolvedModel !== currentModel" :value="resolvedModel" />
-        <option v-if="customModel" :value="customModel">{{ customModelName }}</option>
-      </datalist>
-    </label>
-
     <p v-if="listing" class="picker-selected" :class="{ warning: !pathReady }">
       <Icon name="folder" :size="13" />
-      {{ pathReady ? t('将在此创建会话：') : t('当前选中（上方路径未应用）：') }}
+      <span class="picker-selected-label">
+        {{ pathReady ? t('将在此创建会话：') : t('当前选中（上方路径未应用）：') }}
+      </span>
       <code>{{ listing.path }}</code>
     </p>
+
+    <button
+      type="button"
+      class="advanced-toggle"
+      :aria-expanded="advancedOpen"
+      @click="advancedOpen = !advancedOpen"
+    >
+      <Icon name="settings" :size="14" />
+      <span class="advanced-title">{{ t('高级设置') }}</span>
+      <span class="advanced-summary">{{ modeSummary }} · {{ modelSummary }}</span>
+      <Icon name="chevronDown" :size="14" class="advanced-chevron" :class="{ open: advancedOpen }" />
+    </button>
+
+    <template v-if="advancedOpen">
+      <div class="field-block">
+        <span class="mini-label">{{ t('权限模式') }}</span>
+        <div class="mode-grid">
+          <button
+            v-for="mode in modes"
+            :key="mode.value"
+            class="mode-card"
+            :class="{
+              active: permissionMode === mode.value,
+              danger: mode.value === 'bypassPermissions',
+            }"
+            @click="permissionMode = mode.value"
+          >
+            <span class="mode-title">{{ t(mode.label) }}</span>
+            <span class="mode-desc">{{ t(descriptions[mode.value] ?? '') }}</span>
+          </button>
+        </div>
+      </div>
+
+      <p v-if="permissionMode === 'bypassPermissions'" class="mode-warning">
+        <Icon name="alert" :size="14" />
+        {{ t('当前为跳过确认模式：Claude 会直接执行命令和文件修改。仅建议在可信环境使用，可随时在上方切换。') }}
+      </p>
+
+      <label class="field-block">
+        <span class="mini-label">{{ t('模型（可选）') }}</span>
+        <input
+          v-model="model"
+          class="text-input"
+          :placeholder="currentModel ? t('留空使用默认：{model}', { model: currentModel }) : t('留空使用默认模型')"
+          list="model-options"
+          spellcheck="false"
+        />
+        <datalist id="model-options">
+          <option v-if="currentModel" :value="currentModel" />
+          <option v-if="resolvedModel && resolvedModel !== currentModel" :value="resolvedModel" />
+          <option v-if="customModel" :value="customModel">{{ customModelName }}</option>
+        </datalist>
+      </label>
+    </template>
 
     <p v-if="error" class="form-error"><Icon name="alert" :size="15" />{{ error }}</p>
 

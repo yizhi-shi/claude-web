@@ -1,7 +1,7 @@
 # 核心实现说明（SDK 宿主 + Web 视图层）
 
 > 状态: current
-> 最后核对: 2026-11-25
+> 最后核对: 2026-12-15
 > 事实源: `server/src/runtime.ts`、`ws.ts`、`http.ts`、`web/src/views/Chat.vue`、Claude Code CLI / Agent SDK 控制协议
 > 关联: [架构](ARCHITECTURE.md) · [VSCode 对照](FEATURE-PARITY.md) · [语音](VOICE-ASR.md)
 
@@ -180,6 +180,21 @@ CLI 对未拦截命令返回的 assistant 消息可能带 `model: "<synthetic>"`
 - `POST /api/sessions/delete` `{ ids }`：`SessionManager.deleteSessions()` 逐个 stop 运行时，删除 Web transcript、附件目录和工具图片目录，再把 meta 标成 `deletedAt` 墓碑。返回 `{ deleted, missing }`，重复删除或未知 id 进入 `missing`，整体幂等。
 - Claude 来源会话（扫描 `~/.claude/projects` 得到）只写墓碑，不删除原文件；`listSummaries()` 同时过滤墓碑 id 和对应 `claudeSessionId`，避免下一轮扫描重新出现。`ensureTranscript()` / `state()` 对墓碑返回 404。
 - 侧栏：每行悬停出现重命名/删除按钮；重命名使用行内输入框（Enter 提交、Esc 取消、失焦提交）；管理模式显示复选框、全选、已选计数与批量删除。删除前 `window.confirm`，删除当前打开会话后路由回 Home。
+
+### 工作台布局与输入连续性
+
+- 布局 token：`--sidebar-width: 264px`、`--content-max: 900px`、`--page-max: 1280px`；聊天消息流和 `.composer-inner` 共用同一居中主轴。
+- `ChatHeader` 两层：标题/状态/任务/旁问/设置在顶层，路径/成本/上下文/模型/权限在次层；手机隐藏次要按钮并把右侧抽屉改为底部 sheet。
+- Home 用紧凑状态条 + “待你处理”会话条替代三张大统计卡；移动端最近会话排在新建会话表单之前，新建表单的权限/模型收进“高级设置”。
+- 草稿按会话写入 `localStorage`（`cw.draft.<sessionId>`，300ms 防抖），发送/清空后移除；页面重载或切换会话时恢复。
+- Ctrl/Cmd+F 打开会话内查找，匹配 `.msg` 文本并高亮；上一处/下一处循环，另有上一条/下一条用户提问跳转。
+
+### 任务、用量与推理强度
+
+- `task_started/progress/updated/notification` 和 `background_tasks_changed` 映射到 `ClaudeRuntime.tasks`；`session.state.tasks` 下发。任务抽屉可停止运行中的任务：`POST /api/sessions/:id/tasks/:taskId/stop` → `manager.stopTask()` → SDK `Query.stopTask()`；停止结果由后续任务事件确认。
+- `result.usage` 解析为 `TurnUsageView`，写入 `SessionMeta.usage`，重连/重启后仍能在状态页显示；`rate_limit_event` 存入 `state.rateLimits`，状态页显示 5h/7d 利用率与重置时间。
+- 推理强度：新会话把 `SessionMeta.effort` 传给 SDK `Options.effort`；运行中 `POST /api/sessions/:id/effort` → `Query.applyFlagSettings({ effortLevel })`；`max` 只作用于当前会话，不写入 settings。
+- 模型面板同时显示缓存读取/写入、缓存命中率、5m/1h 有效期估计；上下文刷新使用 `getContextUsage({ detail: 'summary' })`。
 
 ### 历史分页、追加消息与运行中发送
 

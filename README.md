@@ -43,18 +43,21 @@ Claude Code 的交互通常发生在终端或 IDE 里。离开电脑、想用手
 - 权限审批支持允许一次、允许本会话、拒绝；超时自动拒绝。
 - `AskUserQuestion` 和计划确认（`ExitPlanMode`）使用原生面板，刷新后仍可继续回答。
 - 运行中发送的消息会立即进入对话，CLI 确认后自动清除「已追加」标记。
+- 后台任务右侧抽屉：进行中/已完成、耗时、最近工具、token 用量，可停止运行中的任务；完成或等待审批时可通过标题 badge/桌面通知提醒。
+- 状态面板显示缓存命中、缓存读写、5m/1h 有效期估计和 5h/7d 限额；模型面板可切换推理强度（low/medium/high/xhigh/max）。
 - 工具结果里的图片可以在页内预览，工具文本输出可以在新标签页以纯文本打开。
 
 **输入**
 
 - `/` 命令与 Skill 菜单，`@` 文件引用。
+- 按会话保存草稿，刷新或切换会话后自动恢复；Ctrl/Cmd+F 在会话内查找，支持上一处/下一处和上一条/下一条提问跳转。
 - 粘贴、拖拽或选择文件作为附件。图片直接进入模型上下文，小文本内联，其他文件按绝对路径交给 Claude 读取。
 - 语音输入支持 Gemini、OpenAI 兼容服务、火山引擎和浏览器内置能力，可整段转写或实时流式。
 - `/btw` 旁问：任务运行中快速问一句，不打断主对话，也不写入历史；面板可上下/左右拖拽调整大小并记忆，手机端保持全宽。
 
 **界面与部署**
 
-- 桌面与手机共用一套响应式布局，支持亮色、暗色和跟随系统。
+- 桌面使用侧栏、900px 居中内容主轴与按需右侧抽屉；手机最近会话优先，新建会话高级选项可折叠。支持亮色、暗色和跟随系统。
 - 中英文界面，首次跟随浏览器语言，可随时切换。
 - MCP 状态、重连和当前会话启停，以及只读的子代理列表。
 - 用户级或系统级安装，注册 systemd 服务；发布包自带生产依赖。
@@ -69,7 +72,7 @@ Claude Code 的交互通常发生在终端或 IDE 里。离开电脑、想用手
 </p>
 <p align="center">
   <img src="docs/screenshots/chat-diff-light.png" alt="文件 diff 与编辑" width="49%" />
-  <img src="docs/screenshots/chat-dark.png" alt="深色模式" width="49%" />
+  <img src="docs/screenshots/chat-tools-dark.png" alt="深色模式" width="49%" />
 </p>
 <p align="center">
   <img src="docs/screenshots/settings-voice-light.png" alt="语音设置" width="49%" />
@@ -226,7 +229,7 @@ systemctl --user restart claude-web
 | `ACCOUNT_LOCK_MINUTES` | `60` | 锁定分钟数 |
 | `SESSION_DAYS` | `7` | 登录 Cookie 有效天数 |
 | `COOKIE_SECURE` | `auto` | `auto` / `always` / `never`；公网 HTTPS 建议 `always` |
-| `CLAUDE_BIN` | SDK 内置 CLI | 优先使用指定的 CLI 绝对路径；路径失效时自动回退到 `PATH` 或常见安装位置中可用的 `claude`（可用 `npm run upstream` 核对） |
+| `CLAUDE_BIN` | SDK 内置 CLI | 优先使用指定的 CLI 绝对路径；路径失效时自动回退到 `PATH` 或常见安装位置中可用的 `claude`。若显式设置，请与 SDK 版本对齐（0.17.0 对应 CLI 2.1.347），否则新的权限/任务字段可能不可用；用 `npm run upstream` 核对 |
 | `RESTART_SERVICE_NAME` | `claude-web.service` | 网页「重启服务」按钮操作的 systemd 服务名 |
 | `RESTART_SYSTEMD_SCOPE` | 有 `XDG_RUNTIME_DIR` 时为 `user` | `user` / `system`；`systemd-run` 的作用域 |
 | `RESTART_DELAY_SECONDS` | `2` | 重启前等待秒数，让前端先收到响应 |

@@ -26,7 +26,9 @@ const detailTitle = computed(
     props.permission.description ||
     t('{tool} 请求执行', { tool: props.permission.toolName }),
 );
-const canAlwaysAllow = computed(() => !props.permission.suppressAlwaysAllowRule);
+const canAlwaysAllow = computed(
+  () => !props.permission.suppressAlwaysAllowRule && !props.permission.autoModeUnchecked,
+);
 
 onMounted(async () => {
   if (props.permission.defaultToNo) {
@@ -63,6 +65,11 @@ onMounted(async () => {
     </div>
 
     <pre v-else class="permission-json">{{ JSON.stringify(permission.input, null, 2) }}</pre>
+
+    <p v-if="permission.autoModeUnchecked" class="permission-unchecked">
+      <Icon name="alert" :size="14" />
+      {{ t('自动模式无法检查这个操作，只允许本次执行；不会生成“本次会话允许”规则。') }}
+    </p>
 
     <div class="permission-foot">
       <p class="permission-note">

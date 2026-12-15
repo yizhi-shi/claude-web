@@ -7,6 +7,8 @@ export type PermissionMode =
   | 'dontAsk'
   | 'auto';
 
+export type EffortLevel = 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+
 export type RuntimeStatus = 'idle' | 'running' | 'waiting_permission' | 'stopped' | 'error';
 
 export type PermissionDecision = 'allow_once' | 'allow_session' | 'deny';
@@ -88,6 +90,27 @@ export interface TaskView {
   usage?: { totalTokens?: number; toolUses?: number; durationMs?: number };
 }
 
+export interface TurnUsageView {
+  inputTokens?: number;
+  outputTokens?: number;
+  cacheReadTokens?: number;
+  cacheCreationTokens?: number;
+  cacheWrite5mTokens?: number;
+  cacheWrite1hTokens?: number;
+  totalTokens?: number;
+  at?: number;
+}
+
+export interface RateLimitView {
+  status: 'allowed' | 'allowed_warning' | 'rejected';
+  rateLimitType?: string;
+  utilization?: number;
+  resetsAt?: number;
+  overageStatus?: 'allowed' | 'allowed_warning' | 'rejected';
+  overageResetsAt?: number;
+  isUsingOverage?: boolean;
+}
+
 export interface ContextUsage {
   totalTokens?: number;
   maxTokens?: number;
@@ -137,6 +160,7 @@ export interface PendingPermissionView {
   suggestions?: unknown[];
   defaultToNo?: boolean;
   suppressAlwaysAllowRule?: boolean;
+  autoModeUnchecked?: true;
   createdAt: number;
 }
 
@@ -184,6 +208,9 @@ export interface SessionRuntimeState {
   currentTool?: { name: string; toolUseId?: string; startedAt: number; elapsedSeconds?: number };
   activeTools?: { name: string; toolUseId?: string; startedAt: number; elapsedSeconds?: number }[];
   tasks: TaskView[];
+  rateLimits?: RateLimitView[];
+  usage?: TurnUsageView;
+  effort?: EffortLevel;
   contextUsage?: ContextUsage;
   pendingPermissions: PendingPermissionView[];
   pendingQuestions?: PendingQuestionView[];
@@ -267,6 +294,7 @@ export type UiEvent =
       suggestions?: unknown[];
       defaultToNo?: boolean;
       suppressAlwaysAllowRule?: boolean;
+      autoModeUnchecked?: true;
       createdAt: number;
     })
   | (EventBase & {

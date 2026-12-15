@@ -1,7 +1,7 @@
 # 架构与不变量
 
 > 状态: current
-> 最后核对: 2026-11-26
+> 最后核对: 2026-12-15
 > 事实源: `server/src/`、`web/src/`、`agent-python` 无关；Claude Code CLI 与 Agent SDK 的运行时契约以本机 `claude --version` 和 `@anthropic-ai/claude-agent-sdk` 类型为准
 > 关联: [功能对照](FEATURE-PARITY.md) · [核心实现](IMPLEMENTATION.md) · [语音](VOICE-ASR.md) · [附件](ATTACHMENTS.md) · [扩展](EXTENSIONS.md) · [Roadmap](ROADMAP.md)
 
@@ -64,7 +64,8 @@ data/
 | `server/src/runtime.ts` 的扩展方法 | `mcpServerStatus` / `supportedAgents` 安全映射；当前会话 MCP 启停/重连 |
 | `web/src/views/Chat.vue` | 聊天编排：WebSocket/历史/输入/审批/旁问/语音接线 |
 | `web/src/chatModel.ts` | `ChatAccumulator` 增量模型；批量历史与实时事件共用 |
-| `web/src/components/ChatHeader.vue` / `ChatSettingsPopover.vue` | 从 Chat.vue 拆出的标题栏与会话设置面板 |
+| `web/src/components/ChatHeader.vue` / `ChatSettingsPopover.vue` | 两层标题栏与会话设置面板（模型/effort/权限/扩展/状态） |
+| `web/src/components/TaskDrawer.vue` | 后台任务/子代理抽屉：状态、耗时、token、最近工具、停止任务 |
 
 ## 会话生命周期
 
@@ -133,6 +134,18 @@ UI 只消费稳定事件，不直接解析 SDK 原始消息：
 6. `bypassPermissions` 不直接透传为 CLI flag（root 会拒绝）。
 7. 历史导入必须合并同 messageId 的 assistant chunk，并标记 final。
 8. 页面重连必须同时恢复：状态、待审批、待回答的问题、待确认的计划、活动工具、后台任务、最近事件。
+
+## 前端布局
+
+桌面端使用“侧栏 + 居中内容主轴 + 按需抽屉”：侧栏宽 264px；聊天消息流和输入区内层共用 `--content-max: 900px` 的居中主轴；任务抽屉覆盖在右侧，不常驻占宽。聊天头部拆成两层：第一层标题/状态与任务、旁问、设置；第二层路径、成本、上下文、模型、权限。手机端侧栏变抽屉，Home 先显示最近会话，新建会话表单放在后面；任务抽屉改为底部 sheet。
+
+草稿按 `cw.draft.<sessionId>` 存 localStorage，发送或清空后删除；会话内查找通过 Ctrl/Cmd+F 打开，按 `.msg` 文本匹配并高亮当前命中，同时提供上一条/下一条提问跳转。文档标题在运行/待审批时显示 `●`/`(!)` badge；桌面通知只在用户授权且页面隐藏时发送。
+
+## 任务与用量
+
+后台任务来自 `task_started/progress/updated/notification` 与 `background_tasks_changed`，保存在 `ClaudeRuntime.tasks` 并通过 `session.state` 下发。任务抽屉对运行中任务提供 `POST /api/sessions/:id/tasks/:taskId/stop`，服务端调用 SDK `stopTask()`；停止结果由后续 task 事件确认。`STOP` 的 interrupt receipt 中的 `still_queued` 会提示仍有追加消息会在下一回合执行。
+
+每回合 `result.usage` 解析为 `TurnUsageView`（输入/输出、cache read/write、5m/1h 缓存写入），并持久化到 `SessionMeta.usage`；状态页显示缓存命中率和缓存有效期估计。`rate_limit_event` 写入 `state.rateLimits`，状态页展示 5h/7d 利用率与重置时间。推理强度通过 SDK `Options.effort` 启动、`applyFlagSettings({ effortLevel })` 会话内切换，`SessionMeta.effort` 持久化；Max 仅本会话。
 
 ## 语音链路
 

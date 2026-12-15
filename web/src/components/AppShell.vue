@@ -347,22 +347,21 @@ onUnmounted(() => {
       </div>
 
       <div class="side-footer">
-        <router-link to="/settings" class="side-action">
-          <Icon name="settings" :size="16" />
-          {{ t('设置') }}
-        </router-link>
-        <button class="side-action" @click="toggleTheme">
-          <Icon :name="theme === 'dark' ? 'sun' : 'moon'" :size="16" />
-          {{ theme === 'dark' ? t('浅色模式') : t('深色模式') }}
-        </button>
-        <button class="side-action" @click="toggleLocale">
-          <Icon name="globe" :size="16" />
-          {{ locale === 'zh' ? 'English' : '中文' }}
-        </button>
-        <button class="side-action" :disabled="loggingOut" @click="logout">
-          <Icon name="logout" :size="16" />
-          {{ loggingOut ? t('退出中…') : t('退出登录') }}
-        </button>
+        <div class="side-footer-row">
+          <router-link to="/settings" class="side-action">
+            <Icon name="settings" :size="16" />
+            {{ t('设置') }}
+          </router-link>
+          <button class="icon-btn" :title="theme === 'dark' ? t('浅色模式') : t('深色模式')" @click="toggleTheme">
+            <Icon :name="theme === 'dark' ? 'sun' : 'moon'" :size="16" />
+          </button>
+          <button class="icon-btn" :title="locale === 'zh' ? 'English' : '中文'" @click="toggleLocale">
+            <Icon name="globe" :size="16" />
+          </button>
+          <button class="icon-btn" :title="t('退出登录')" :disabled="loggingOut" @click="logout">
+            <Icon name="logout" :size="16" />
+          </button>
+        </div>
         <div class="side-version">
           <button
             class="version-link"

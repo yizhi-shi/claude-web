@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.17.0 — 2026-12-15
+
+- Reorganized the workbench layout. Desktop now uses a 264 px sidebar, a shared 900 px content spine for the chat transcript and composer, and a two-tier chat header (title/status/actions, then path/cost/context/model/permissions). On phones, recent sessions come before the new-session form, the permission/model fields collapse under “Advanced settings”, and the sidebar footer is a compact action row.
+- Home replaces the three large stat cards with a compact status strip (running/sessions/projects/needs attention) and adds an attention banner for sessions waiting for approval, an answer, or showing an error.
+- Upgraded the Agent SDK to 0.3.347 (bundled CLI 2.1.347). Permission prompts now honor `autoModeUnchecked`: the action can only be allowed once and shows an explicit warning, without offering a session-wide allow rule. Stop now reads the interrupt receipt and warns when queued messages will still run in the next turn. Added handling for `rate_limit_event`, `background_tasks_changed`, `conversation_reset` and `session_writes_lost`.
+- Added a background task drawer. Running and completed tasks show description, subagent type, status, duration, last tool, token/tool-call usage and summary; running tasks can be stopped via `POST /api/sessions/:id/tasks/:taskId/stop` (`Query.stopTask()`). The drawer is a right-side overlay on desktop and a bottom sheet on phones.
+- Added completion notifications: the document title always carries a running/pending badge; after the user enables browser notifications, hidden tabs notify on turn completion or when approval is needed.
+- Drafts are now persisted per session in localStorage and restored after reload or session switching. Ctrl/Cmd+F opens an in-thread find bar with match highlighting, previous/next match and previous/next user prompt jumps.
+- Added usage and cache visibility: each turn's token/cache usage is parsed and persisted in `SessionMeta.usage`; the status panel shows cache hit rate, cache read/write tokens, 5m/1h cache expiry estimates, and plan rate-limit utilization from `rate_limit_event`.
+- Added a reasoning-effort selector (low/medium/high/xhigh/max). New sessions pass `SessionMeta.effort` to the SDK; running sessions use `Query.applyFlagSettings({ effortLevel })`; Max is session-scoped and never written to settings.
+- Updated the transitive `minimatch` dependency to 11.0.13, clearing the low-severity cache-key advisory; `npm audit --omit=dev` reports zero vulnerabilities.
+- Added `.smoke/layout-a-ui-test.mjs`, `.smoke/phase-b-ui-test.mjs` and `.smoke/task-drawer-live-test.mjs`; real-model checks for side questions, queued/stopped messages and background tasks pass against SDK 0.3.347 and CLI 2.1.347. `npm test` is 26/26.
+
 ## 0.16.2 — 2026-12-11
 
 - Added a restart button to the top-right of the Home page, the chat header and the mobile top bar. It asks for confirmation, schedules a service restart through a transient systemd unit outside the service cgroup, polls `/api/health` and reloads the page when the new process is up. This is the recovery path after upgrading Claude Code or when a session reports that the Claude executable cannot be found.

@@ -226,6 +226,16 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ ids }),
     }),
+  stopTask: (id: string, taskId: string) =>
+    request<{ ok: boolean }>(
+      `/api/sessions/${encodeURIComponent(id)}/tasks/${encodeURIComponent(taskId)}/stop`,
+      { method: 'POST' },
+    ),
+  setEffort: (id: string, effort: string | null) =>
+    request<{ ok: boolean; effort: string | null }>(
+      `/api/sessions/${encodeURIComponent(id)}/effort`,
+      { method: 'POST', body: JSON.stringify({ effort }) },
+    ),
   events: (
     id: string,
     after = 0,

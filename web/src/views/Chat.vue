@@ -10,12 +10,14 @@ import MessageItem from '../components/MessageItem.vue';
 import PermissionPanel from '../components/PermissionPanel.vue';
 import PlanPanel from '../components/PlanPanel.vue';
 import QuestionPanel from '../components/QuestionPanel.vue';
+import TaskDrawer from '../components/TaskDrawer.vue';
 import VoiceControl from '../components/VoiceControl.vue';
 import { ChatAccumulator } from '../chatModel';
 import { t, translateServerMessage } from '../i18n';
 import { appConfig, loadConfig, refreshSessions, toast } from '../store';
 import type {
   AttachmentRef,
+  EffortLevel,
   ExtensionsView,
   McpServerView,
   PendingPermissionView,
@@ -62,6 +64,8 @@ const rewindBusy = ref(false);
 const resolvedQuestions = new Set<string>();
 const resolvedPlans = new Set<string>();
 const draft = ref('');
+const DRAFT_PREFIX = 'cw.draft.';
+let draftSaveTimer: number | undefined;
 const voiceControlRef = ref<{ cancel: () => void } | null>(null);
 const messagesEl = ref<HTMLDivElement | null>(null);
 const threadEl = ref<HTMLDivElement | null>(null);
@@ -74,6 +78,16 @@ const modeBusy = ref(false);
 const modelBusy = ref(false);
 const settingsTab = ref<SettingsTab>('model');
 const contextRefreshing = ref(false);
+const tasksOpen = ref(false);
+const taskBusy = ref('');
+const notificationsEnabled = ref(
+  typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted',
+);
+const findOpen = ref(false);
+const findQuery = ref('');
+const findMatches = ref<HTMLElement[]>([]);
+const findIndex = ref(0);
+const findInputRef = ref<HTMLInputElement | null>(null);
 const helpOpen = ref(false);
 const extensionsView = ref<ExtensionsView | null>(null);
 const extensionsLoading = ref(false);
@@ -459,6 +473,192 @@ const runtimeLabel = computed(() => {
   return t('Claude 正在处理');
 });
 const examples = computed(() => [t('总结这个项目的结构'), t('运行测试并修复失败项'), t('解释最近一次 git 提交')]);
+function loadDraft(): void {
+  try {
+    draft.value = window.localStorage.getItem(`${DRAFT_PREFIX}${sessionId.value}`) ?? '';
+  } catch {
+    draft.value = '';
+  }
+}
+
+function persistDraft(): void {
+  try {
+    const key = `${DRAFT_PREFIX}${sessionId.value}`;
+    if (draft.value.trim()) window.localStorage.setItem(key, draft.value);
+    else window.localStorage.removeItem(key);
+  } catch {
+    // localStorage can be unavailable in private mode.
+  }
+}
+
+watch(
+  () => sessionId.value,
+  () => loadDraft(),
+  { immediate: true },
+);
+
+watch(draft, () => {
+  if (draftSaveTimer) window.clearTimeout(draftSaveTimer);
+  if (!draft.value.trim()) {
+    persistDraft();
+    return;
+  }
+  draftSaveTimer = window.setTimeout(persistDraft, 300);
+});
+
+function clearFindHit(): void {
+  for (const node of findMatches.value) node.classList.remove('find-hit');
+}
+
+function focusFindMatch(): void {
+  clearFindHit();
+  const match = findMatches.value[findIndex.value];
+  if (!match) return;
+  match.classList.add('find-hit');
+  match.scrollIntoView({ block: 'center', behavior: 'smooth' });
+}
+
+function refreshFind(): void {
+  clearFindHit();
+  findMatches.value = [];
+  findIndex.value = 0;
+  const query = findQuery.value.trim().toLowerCase();
+  if (!query || !threadEl.value) return;
+  findMatches.value = [...threadEl.value.querySelectorAll<HTMLElement>('.msg')].filter((node) =>
+    (node.textContent ?? '').toLowerCase().includes(query),
+  );
+  findIndex.value = 0;
+  focusFindMatch();
+}
+
+function stepFind(direction: 1 | -1): void {
+  if (findMatches.value.length === 0) {
+    refreshFind();
+    if (findMatches.value.length === 0) return;
+  }
+  findIndex.value =
+    (findIndex.value + direction + findMatches.value.length) % findMatches.value.length;
+  focusFindMatch();
+}
+
+function openFind(): void {
+  findOpen.value = true;
+  void nextTick(() => {
+    findInputRef.value?.focus();
+    findInputRef.value?.select();
+  });
+}
+
+function closeFind(): void {
+  clearFindHit();
+  findOpen.value = false;
+  findQuery.value = '';
+  findMatches.value = [];
+}
+
+function jumpPrompt(direction: 1 | -1): void {
+  if (!messagesEl.value || !threadEl.value) return;
+  const nodes = [...threadEl.value.querySelectorAll<HTMLElement>('.msg-user')];
+  if (nodes.length === 0) return;
+  const containerTop = messagesEl.value.getBoundingClientRect().top;
+  const current = messagesEl.value.scrollTop + 30;
+  const offsets = nodes.map(
+    (node) => node.getBoundingClientRect().top - containerTop + messagesEl.value!.scrollTop,
+  );
+  let target = -1;
+  if (direction === 1) {
+    target = offsets.findIndex((top) => top > current);
+    if (target < 0) target = 0;
+  } else {
+    for (let index = offsets.length - 1; index >= 0; index -= 1) {
+      if (offsets[index]! < current - 30) {
+        target = index;
+        break;
+      }
+    }
+    if (target < 0) target = offsets.length - 1;
+  }
+  messagesEl.value.scrollTo({ top: Math.max(0, offsets[target]! - 24), behavior: 'smooth' });
+}
+
+function onGlobalKeydown(event: KeyboardEvent): void {
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f') {
+    event.preventDefault();
+    openFind();
+    return;
+  }
+  if (event.key === 'Escape' && findOpen.value) {
+    event.preventDefault();
+    closeFind();
+  }
+}
+
+const hasAttention = computed(
+  () => !!(pending.value || pendingQuestion.value || pendingPlan.value),
+);
+
+function updateDocumentTitle(): void {
+  const label = hasAttention.value
+    ? `(!) ${title.value}`
+    : status.value === 'running' || status.value === 'waiting_permission'
+      ? `● ${title.value}`
+      : title.value;
+  document.title = `${label} · Claude Code Web`;
+}
+
+function notify(titleText: string, body: string): void {
+  if (!notificationsEnabled.value || !document.hidden) return;
+  try {
+    new Notification(titleText, { body, tag: sessionId.value });
+  } catch {
+    // Notification can fail under stricter browser policies.
+  }
+}
+
+async function enableNotifications(): Promise<void> {
+  if (!('Notification' in window)) {
+    toast(t('当前浏览器不支持桌面通知'), 'error');
+    return;
+  }
+  try {
+    const permission = await Notification.requestPermission();
+    notificationsEnabled.value = permission === 'granted';
+    toast(
+      permission === 'granted' ? t('桌面通知已开启') : t('未获得通知权限'),
+      permission === 'granted' ? 'success' : 'error',
+    );
+  } catch {
+    toast(t('无法开启桌面通知'), 'error');
+  }
+}
+
+async function stopTask(taskId: string): Promise<void> {
+  if (taskBusy.value) return;
+  taskBusy.value = taskId;
+  try {
+    await api.stopTask(sessionId.value, taskId);
+    toast(t('已请求停止任务'));
+  } catch (err) {
+    toast(err instanceof ApiError ? translateServerMessage(err.message) : t('停止任务失败'), 'error');
+  } finally {
+    taskBusy.value = '';
+  }
+}
+
+watch(
+  [title, status, pending, pendingQuestion, pendingPlan],
+  () => updateDocumentTitle(),
+  { immediate: true },
+);
+
+watch(status, (next, previous) => {
+  if (next === 'waiting_permission' && previous !== 'waiting_permission') {
+    notify(t('{title} 需要你的批准', { title: title.value }), t('打开会话处理审批。'));
+  } else if (next === 'idle' && (previous === 'running' || previous === 'waiting_permission')) {
+    notify(t('{title} 已完成', { title: title.value }), t('回合已完成。'));
+  }
+});
+
 
 watch(status, (value) => {
   if (value !== 'running' && value !== 'waiting_permission') clearStopState();
@@ -1516,6 +1716,20 @@ async function reconnectMcp(server: McpServerView): Promise<void> {
   }
 }
 
+async function applyEffort(level: EffortLevel | null): Promise<void> {
+  if (modelBusy.value) return;
+  modelBusy.value = true;
+  try {
+    const result = await api.setEffort(sessionId.value, level);
+    if (state.value) state.value.effort = (result.effort as EffortLevel | null) ?? undefined;
+    toast(level ? t('推理强度已切换为 {level}', { level }) : t('已恢复默认推理强度'), 'success');
+  } catch (err) {
+    toast(err instanceof ApiError ? translateServerMessage(err.message) : t('切换推理强度失败'), 'error');
+  } finally {
+    modelBusy.value = false;
+  }
+}
+
 async function applyModel(value: string): Promise<void> {
   if (modelBusy.value) return;
   const model = value === 'default' ? '' : value.trim();
@@ -1613,6 +1827,7 @@ function closeMenu(): void {
 
 function scheduleFileSearch(query: string): void {
   if (fileTimer) window.clearTimeout(fileTimer);
+  if (draftSaveTimer) window.clearTimeout(draftSaveTimer);
   const seq = ++fileSeq;
   fileTimer = window.setTimeout(async () => {
     const cwd = state.value?.cwd;
@@ -1874,6 +2089,7 @@ onMounted(async () => {
   window.addEventListener('resize', onSideWindowResize);
   clockTimer = window.setInterval(() => (now.value = Date.now()), 1000);
   document.addEventListener('visibilitychange', onVisibility);
+  window.addEventListener('keydown', onGlobalKeydown);
   if (typeof ResizeObserver !== 'undefined' && threadEl.value) {
     threadObserver = new ResizeObserver(() => {
       if (stickToBottom.value) scrollToBottom();
@@ -1893,7 +2109,9 @@ onUnmounted(() => {
   if (clockTimer) window.clearInterval(clockTimer);
   threadObserver?.disconnect();
   threadObserver = null;
+  document.title = 'Claude Code Web';
   document.removeEventListener('visibilitychange', onVisibility);
+  window.removeEventListener('keydown', onGlobalKeydown);
 });
 </script>
 
@@ -1921,10 +2139,47 @@ onUnmounted(() => {
         :context-title="contextTitle"
         :side-open="sideOpen"
         :elapsed-text="elapsedText"
+        :task-count="activeTasks.length"
         @back="router.push('/')"
         @toggle-side="toggleSide"
         @toggle-settings="toggleSessionSettings"
+        @toggle-tasks="tasksOpen = true"
       />
+
+      <div v-if="findOpen" class="find-bar">
+        <Icon name="search" :size="15" />
+        <input
+          ref="findInputRef"
+          v-model="findQuery"
+          class="find-input"
+          :placeholder="t('在会话中查找…')"
+          spellcheck="false"
+          @input="refreshFind"
+          @keydown.enter.prevent="stepFind($event.shiftKey ? -1 : 1)"
+          @keydown.esc.prevent="closeFind"
+        />
+        <span class="find-count">
+          {{ findQuery.trim() ? (findMatches.length ? `${findIndex + 1}/${findMatches.length}` : t('无匹配')) : '' }}
+        </span>
+        <button class="icon-btn tiny" :title="t('上一处')" :disabled="findMatches.length === 0" @click="stepFind(-1)">
+          <Icon name="chevronUp" :size="15" />
+        </button>
+        <button class="icon-btn tiny" :title="t('下一处')" :disabled="findMatches.length === 0" @click="stepFind(1)">
+          <Icon name="chevronDown" :size="15" />
+        </button>
+        <span class="find-sep" />
+        <button class="find-jump" :title="t('上一条提问')" @click="jumpPrompt(-1)">
+          <Icon name="chevronUp" :size="14" />
+          <span>{{ t('上一条') }}</span>
+        </button>
+        <button class="find-jump" :title="t('下一条提问')" @click="jumpPrompt(1)">
+          <Icon name="chevronDown" :size="14" />
+          <span>{{ t('下一条') }}</span>
+        </button>
+        <button class="icon-btn tiny" :title="t('关闭')" @click="closeFind">
+          <Icon name="x" :size="15" />
+        </button>
+      </div>
 
       <div v-if="reconnecting && !connected" class="conn-banner">
         <span class="spinner tiny" />
@@ -1940,16 +2195,18 @@ onUnmounted(() => {
         <Icon v-else-if="status === 'waiting_permission'" name="shield" :size="14" />
         <span class="run-label">{{ runtimeLabel }}</span>
         <span v-if="elapsedText" class="run-elapsed">{{ elapsedText }}</span>
-        <span
+        <button
           v-for="task in activeTasks"
           :key="task.id"
+          type="button"
           class="task-chip"
           :title="task.description"
+          @click="tasksOpen = true"
         >
           <Icon name="spark" :size="12" />
           {{ task.description }}
           <span v-if="task.lastToolName" class="task-tool">{{ task.lastToolName }}</span>
-        </span>
+        </button>
         <span class="run-spacer" />
         <span v-if="stopping && stopSlow" class="run-slow">{{ t('工具仍在退出') }}</span>
         <button
@@ -2032,6 +2289,7 @@ onUnmounted(() => {
       </div>
 
       <div class="composer-wrap">
+        <div class="composer-inner">
         <QuestionPanel
           v-if="pendingQuestion"
           :question="pendingQuestion"
@@ -2151,6 +2409,10 @@ onUnmounted(() => {
                 class="file-input-hidden"
                 @change="onFilePicked"
               />
+              <button class="tool-btn" :title="t('会话内查找（Ctrl+F）')" @click="openFind">
+                <Icon name="search" :size="16" />
+                <span>{{ t('查找') }}</span>
+              </button>
               <VoiceControl
                 ref="voiceControlRef"
                 @start="beginVoiceEdit"
@@ -2179,7 +2441,18 @@ onUnmounted(() => {
             </button>
           </div>
         </div>
+        </div>
       </div>
+
+      <TaskDrawer
+        :open="tasksOpen"
+        :tasks="state?.tasks ?? []"
+        :busy-task="taskBusy"
+        :notifications-enabled="notificationsEnabled"
+        @close="tasksOpen = false"
+        @stop="stopTask"
+        @enable-notifications="enableNotifications"
+      />
 
       <aside
         v-if="sideOpen"
@@ -2301,6 +2574,7 @@ onUnmounted(() => {
         @update:tab="selectSettingsTab"
         @apply-model="applyModel"
         @apply-mode="chooseMode"
+        @apply-effort="applyEffort"
         @refresh-context="refreshContextNow"
         @refresh-extensions="refreshExtensions"
         @reconnect-mcp="reconnectMcp"

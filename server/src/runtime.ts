@@ -1,5 +1,6 @@
 import {
   query,
+  type EffortLevel,
   type PermissionResult,
   type PermissionUpdate,
   type Query,
@@ -27,11 +28,13 @@ import type {
   PendingQuestionView,
   QuestionItem,
   QuestionOption,
+  RateLimitView,
   RuntimeStatus,
   SessionMeta,
   SessionRuntimeState,
   TaskView,
   ToolImageRef,
+  TurnUsageView,
   UiEvent,
   UiEventInput,
 } from './types.js';
@@ -43,6 +46,7 @@ interface RuntimeOptions {
   claudeSessionId?: string;
   permissionMode: PermissionMode;
   model?: string;
+  effort?: EffortLevel;
   title?: string;
   transcript: TranscriptStore;
   /** Session-scoped storage for base64 image blocks returned by tools. */
@@ -342,6 +346,9 @@ export class ClaudeRuntime {
   /** Latest main-thread assistant text; ExitPlanMode carries no plan in its input. */
   private lastAssistantText = '';
   private tasks = new Map<string, TaskView>();
+  private rateLimits = new Map<string, RateLimitView>();
+  private usage?: TurnUsageView;
+  private effort?: EffortLevel;
   private currentTool?: { name: string; toolUseId?: string; startedAt: number; elapsedSeconds?: number };
   private activeTools = new Map<
     string,
@@ -367,6 +374,7 @@ export class ClaudeRuntime {
     this.autoAllowAll = options2.permissionMode === 'bypassPermissions';
     this.model = options2.model;
     this.modelOverride = options2.model;
+    this.effort = options2.effort;
     this.title = options2.title;
     this.deltaBatcher = new DeltaBatcher({
       flushMs: config.streamDeltaFlushMs,
@@ -404,6 +412,7 @@ export class ClaudeRuntime {
           env: childEnv(),
           enableFileCheckpointing: config.fileCheckpointing,
           ...(modelToRequest ? { model: modelToRequest } : {}),
+          ...(this.effort ? { effort: this.effort } : {}),
           ...(claudeBin ? { pathToClaudeCodeExecutable: claudeBin } : {}),
         },
       });
@@ -595,6 +604,9 @@ export class ClaudeRuntime {
         toolUseId,
       })),
       tasks: [...this.tasks.values()].sort((a, b) => a.startedAt - b.startedAt).slice(-30),
+      rateLimits: this.rateLimits.size > 0 ? [...this.rateLimits.values()] : undefined,
+      usage: this.usage,
+      effort: this.effort,
       contextUsage: this.contextUsage,
       pendingPermissions: [...this.pending.values()].map((p) => p.view),
       pendingQuestions: [...this.pendingQuestions.values()].map((p) => p.view),
@@ -696,14 +708,14 @@ export class ClaudeRuntime {
     this.notifyState(true);
     this.emit({ type: 'notice', level: 'warn', text: '已请求停止当前回合。' });
     try {
-      const interrupted = await Promise.race([
-        this.q.interrupt().then(() => true),
-        new Promise<boolean>((resolve) => {
-          const timer = setTimeout(() => resolve(false), 2_500);
+      const receipt = await Promise.race([
+        this.q.interrupt().then((value) => ({ timedOut: false as const, value })),
+        new Promise<{ timedOut: true }>((resolve) => {
+          const timer = setTimeout(() => resolve({ timedOut: true as const }), 2_500);
           timer.unref?.();
         }),
       ]);
-      if (!interrupted) {
+      if (receipt.timedOut) {
         this.statusDetail = '停止请求已发出，等待当前工具退出；仍未停止可强制结束进程';
         this.emit({
           type: 'notice',
@@ -711,6 +723,14 @@ export class ClaudeRuntime {
           text: '停止请求已发出，但当前工具仍在退出；仍未停止可在会话设置里强制结束进程。',
         });
       } else {
+        const queued = receipt.value?.still_queued?.length ?? 0;
+        if (queued > 0) {
+          this.emit({
+            type: 'notice',
+            level: 'warn',
+            text: `已停止当前回合；仍有 ${queued} 条追加消息会在下一回合继续执行，需要全部停止请使用强制结束。`,
+          });
+        }
         this.statusDetail = '正在停止…';
       }
       this.notifyState(true);
@@ -948,6 +968,7 @@ export class ClaudeRuntime {
       suggestions: opts.suggestions,
       defaultToNo: opts.defaultToNo,
       suppressAlwaysAllowRule: opts.suppressAlwaysAllowRule,
+      autoModeUnchecked: opts.autoModeUnchecked,
       createdAt: Date.now(),
     };
     this.emit({ type: 'permission.request', ...view });
@@ -1200,6 +1221,49 @@ export class ClaudeRuntime {
       return;
     }
 
+    if (type === 'rate_limit_event') {
+      const info = raw.rate_limit_info as Record<string, unknown> | undefined;
+      if (info && typeof info.status === 'string') {
+        const key = typeof info.rateLimitType === 'string' ? info.rateLimitType : 'unknown';
+        const view: RateLimitView = {
+          status: info.status as RateLimitView['status'],
+          rateLimitType: typeof info.rateLimitType === 'string' ? info.rateLimitType : undefined,
+          utilization: typeof info.utilization === 'number' ? info.utilization : undefined,
+          resetsAt: typeof info.resetsAt === 'number' ? info.resetsAt : undefined,
+          overageStatus:
+            typeof info.overageStatus === 'string'
+              ? (info.overageStatus as RateLimitView['overageStatus'])
+              : undefined,
+          overageResetsAt:
+            typeof info.overageResetsAt === 'number' ? info.overageResetsAt : undefined,
+          isUsingOverage: typeof info.isUsingOverage === 'boolean' ? info.isUsingOverage : undefined,
+        };
+        const previous = this.rateLimits.get(key);
+        this.rateLimits.set(key, view);
+        if (
+          view.status === 'rejected' &&
+          previous?.status !== 'rejected'
+        ) {
+          this.emit({
+            type: 'notice',
+            level: 'error',
+            text: `用量已达上限${view.resetsAt ? `，预计 ${new Date(view.resetsAt).toLocaleString()} 恢复` : ''}。`,
+          });
+        } else if (
+          view.status === 'allowed_warning' &&
+          previous?.status !== 'allowed_warning'
+        ) {
+          this.emit({
+            type: 'notice',
+            level: 'warn',
+            text: `用量接近上限${typeof view.utilization === 'number' ? `（${Math.round(view.utilization * 100)}%）` : ''}。`,
+          });
+        }
+        this.notifyState(true);
+      }
+      return;
+    }
+
     if (type === 'system' && subtype === 'compact_boundary') {
       const meta = raw.compact_metadata as { pre_tokens?: number } | undefined;
       if (typeof meta?.pre_tokens === 'number') {
@@ -1209,6 +1273,56 @@ export class ClaudeRuntime {
           text: `上下文已压缩（压缩前约 ${Math.round(meta.pre_tokens / 1000)}k tokens）。`,
         });
       }
+      return;
+    }
+
+    if (type === 'system' && subtype === 'background_tasks_changed') {
+      const list = Array.isArray(raw.tasks) ? (raw.tasks as Record<string, unknown>[]) : [];
+      for (const item of list) {
+        if (!item || typeof item !== 'object' || item.ambient === true) continue;
+        const id = typeof item.task_id === 'string' ? item.task_id : '';
+        if (!id) continue;
+        const current = this.tasks.get(id);
+        this.tasks.set(id, {
+          id,
+          description:
+            typeof item.description === 'string'
+              ? item.description
+              : current?.description ?? '后台任务',
+          subagentType:
+            typeof item.subagent_type === 'string' ? item.subagent_type : current?.subagentType,
+          status: current?.status === 'completed' || current?.status === 'failed' || current?.status === 'killed'
+            ? current.status
+            : 'running',
+          startedAt: current?.startedAt ?? Date.now(),
+          updatedAt: Date.now(),
+          lastToolName: current?.lastToolName,
+          summary: current?.summary,
+          error: current?.error,
+          isBackgrounded: current?.isBackgrounded,
+          usage: current?.usage,
+        });
+      }
+      this.notifyState(true);
+      return;
+    }
+
+    if (type === 'conversation_reset') {
+      this.lastAssistantText = '';
+      this.emit({ type: 'notice', level: 'info', text: '会话上下文已重置，聊天记录仍保留。' });
+      this.notifyState(true);
+      return;
+    }
+
+    if (type === 'system' && subtype === 'session_writes_lost') {
+      const lost = Array.isArray(raw.lost) ? (raw.lost as string[]) : [];
+      const code = typeof raw.error_code === 'string' ? raw.error_code : 'unknown';
+      this.emit({
+        type: 'notice',
+        level: 'error',
+        text: `会话写入失败（${code}）：${lost.length > 0 ? lost.join('、') : '部分数据'}未能保存，请检查磁盘空间。`,
+      });
+      this.notifyState(true);
       return;
     }
 
@@ -1386,6 +1500,41 @@ export class ClaudeRuntime {
         !Array.isArray(raw.user_message_uuids)
       ) {
         this.markInputDelivered();
+      }
+      const rawUsage = raw.usage as Record<string, unknown> | undefined;
+      if (rawUsage) {
+        const num = (key: string): number | undefined =>
+          typeof rawUsage[key] === 'number' ? (rawUsage[key] as number) : undefined;
+        const cacheCreation = rawUsage.cache_creation as Record<string, unknown> | undefined;
+        const cache5m =
+          num('cache_creation_ephemeral_5m_input_tokens') ??
+          (cacheCreation && typeof cacheCreation.ephemeral_5m_input_tokens === 'number'
+            ? cacheCreation.ephemeral_5m_input_tokens
+            : undefined);
+        const cache1h =
+          num('cache_creation_ephemeral_1h_input_tokens') ??
+          (cacheCreation && typeof cacheCreation.ephemeral_1h_input_tokens === 'number'
+            ? cacheCreation.ephemeral_1h_input_tokens
+            : undefined);
+        const inputTokens = num('input_tokens');
+        const outputTokens = num('output_tokens');
+        const cacheRead = num('cache_read_input_tokens');
+        const cacheWrite = num('cache_creation_input_tokens');
+        this.usage = {
+          inputTokens,
+          outputTokens,
+          cacheReadTokens: cacheRead,
+          cacheCreationTokens: cacheWrite,
+          cacheWrite5mTokens: cache5m,
+          cacheWrite1hTokens: cache1h,
+          totalTokens:
+            inputTokens !== undefined || outputTokens !== undefined
+              ? (inputTokens ?? 0) + (outputTokens ?? 0) + (cacheRead ?? 0) + (cacheWrite ?? 0)
+              : undefined,
+          at: Date.now(),
+        };
+        this.options2.onMeta({ usage: this.usage });
+        this.notifyState();
       }
       this.emit({
         type: 'turn.result',
@@ -1665,6 +1814,23 @@ export class ClaudeRuntime {
     await q.toggleMcpServer(server, enabled);
   }
 
+  async stopTask(taskId: string): Promise<void> {
+    const q = this.q;
+    if (!q || this.stopped) throw new Error('会话未运行，无法停止后台任务');
+    const id = taskId.trim();
+    if (!id || id.length > 200) throw new Error('后台任务 ID 无效');
+    await q.stopTask(id);
+  }
+
+  async setEffort(effort: EffortLevel | undefined): Promise<void> {
+    const q = this.q;
+    if (!q || this.stopped) throw new Error('会话未运行，无法切换推理强度');
+    await q.applyFlagSettings({ effortLevel: effort ?? null });
+    this.effort = effort;
+    this.options2.onMeta({ effort });
+    this.notifyState(true);
+  }
+
   setTitle(title: string): void {
     this.title = title;
     this.options2.onMeta({ title });
@@ -1765,6 +1931,7 @@ interface PermissionOptions {
   description?: string;
   defaultToNo?: boolean;
   suppressAlwaysAllowRule?: boolean;
+  autoModeUnchecked?: true;
   toolUseID: string;
   agentID?: string;
   requestId: string;

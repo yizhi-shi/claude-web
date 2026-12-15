@@ -7,7 +7,7 @@ import Icon from '../components/Icon.vue';
 import NewSessionPanel from '../components/NewSessionPanel.vue';
 import RestartButton from '../components/RestartButton.vue';
 import { t } from '../i18n';
-import { appConfig, loadConfig, refreshSessions, sessions } from '../store';
+import { refreshSessions, sessions } from '../store';
 import type { ProjectSummary } from '../types';
 import {
   formatCost,
@@ -29,6 +29,11 @@ const runningCount = computed(
     ).length,
 );
 const projectCount = computed(() => projects.value.length);
+const pendingSessions = computed(() =>
+  sessions.value.filter(
+    (item) => item.status === 'waiting_permission' || item.status === 'error',
+  ),
+);
 const filtered = computed(() => {
   const query = search.value.trim().toLowerCase();
   if (!query) return sessions.value;
@@ -40,7 +45,7 @@ const filtered = computed(() => {
 });
 
 onMounted(async () => {
-  await Promise.all([refreshSessions(), loadConfig()]);
+  await refreshSessions();
   try {
     projects.value = (await api.projects()).projects;
   } catch {
@@ -69,54 +74,61 @@ watch(
     <div class="page home-page">
       <header class="page-head">
         <div>
-          <p class="eyebrow">WORKSPACE</p>
           <h1>{{ t('会话空间') }}</h1>
           <p class="page-sub">
             {{ t('在浏览器里继续本机的 Claude Code。会话运行在服务端，刷新不会中断任务。') }}
           </p>
         </div>
         <div class="head-meta">
-          <span class="env-chip">
-            <Icon name="terminal" :size="14" />
-            CLI {{ appConfig?.versions.cli ?? '…' }}
-          </span>
-          <span v-if="appConfig?.versions.vscodeExtension !== 'not-installed'" class="env-chip">
-            <Icon name="code" :size="14" />
-            VSCode {{ appConfig?.versions.vscodeExtension }}
-          </span>
           <RestartButton />
         </div>
       </header>
 
-      <div class="stats-row">
-        <div class="stat-card">
-          <span class="stat-icon live"><Icon name="activity" :size="18" /></span>
-          <div>
-            <span class="stat-value">{{ runningCount }}</span>
-            <span class="stat-label">{{ t('正在执行') }}</span>
-          </div>
-        </div>
-        <div class="stat-card">
-          <span class="stat-icon"><Icon name="list" :size="18" /></span>
-          <div>
-            <span class="stat-value">{{ sessions.length }}</span>
-            <span class="stat-label">{{ t('可用会话') }}</span>
-          </div>
-        </div>
-        <div class="stat-card">
-          <span class="stat-icon"><Icon name="folder" :size="18" /></span>
-          <div>
-            <span class="stat-value">{{ projectCount }}</span>
-            <span class="stat-label">{{ t('最近项目') }}</span>
-          </div>
-        </div>
+      <div class="home-status">
+        <span class="status-stat" :class="{ live: runningCount > 0 }">
+          <Icon name="activity" :size="14" />
+          <strong>{{ runningCount }}</strong> {{ t('正在执行') }}
+        </span>
+        <span class="status-stat">
+          <Icon name="list" :size="14" />
+          <strong>{{ sessions.length }}</strong> {{ t('会话') }}
+        </span>
+        <span class="status-stat">
+          <Icon name="folder" :size="14" />
+          <strong>{{ projectCount }}</strong> {{ t('项目') }}
+        </span>
+        <span v-if="pendingSessions.length" class="status-stat warn">
+          <Icon name="alert" :size="14" />
+          <strong>{{ pendingSessions.length }}</strong> {{ t('待处理') }}
+        </span>
       </div>
+
+      <section v-if="pendingSessions.length" class="attention-panel" aria-live="polite">
+        <div class="attention-copy">
+          <span class="attention-icon"><Icon name="alert" :size="16" /></span>
+          <div>
+            <strong>{{ t('有 {n} 个会话需要你处理', { n: pendingSessions.length }) }}</strong>
+            <p>{{ t('等待审批、回答，或需要查看错误后继续。') }}</p>
+          </div>
+        </div>
+        <div class="attention-actions">
+          <button
+            v-for="item in pendingSessions.slice(0, 3)"
+            :key="item.id"
+            class="attention-session"
+            :title="item.title"
+            @click="openSession(item.id)"
+          >
+            <span class="status-dot" :class="statusTone(item.status)" />
+            {{ item.title === '新会话' ? t('新会话') : item.title }}
+          </button>
+        </div>
+      </section>
 
       <div class="home-grid">
         <section class="panel sessions-panel">
           <div class="panel-heading">
             <div>
-              <p class="eyebrow">SESSIONS</p>
               <h2>{{ t('最近的会话') }}</h2>
             </div>
             <div class="search-box">
