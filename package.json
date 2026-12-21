@@ -24,30 +24,30 @@
     "check-secrets": "bash scripts/check-secrets.sh ."
   },
   "dependencies": {
-    "@anthropic-ai/claude-agent-sdk": "^0.3.347",
-    "@fastify/cookie": "^11.0.2",
+    "@anthropic-ai/claude-agent-sdk": "^0.3.353",
+    "@fastify/cookie": "^11.1.6",
     "@fastify/static": "^11.0.0",
-    "@fastify/websocket": "^11.2.0",
+    "@fastify/websocket": "^11.3.8",
     "bcryptjs": "^3.0.2",
-    "fastify": "^5.6.0",
+    "fastify": "^5.12.10",
     "https-proxy-agent": "^9.1.0",
-    "nodemailer": "^10.6.1",
-    "undici": "^8.13.1",
-    "ws": "^8.18.3"
+    "nodemailer": "^10.6.7",
+    "undici": "^8.14.1",
+    "ws": "^8.23.4"
   },
   "devDependencies": {
     "@types/markdown-it": "^14.1.2",
     "@types/node": "^24.10.0",
     "@types/ws": "^8.18.1",
-    "@vitejs/plugin-vue": "^6.0.1",
+    "@vitejs/plugin-vue": "^6.1.2",
     "ansi-to-html": "^0.7.2",
     "diff": "^8.0.2",
-    "highlight.js": "^11.11.1",
-    "markdown-it": "^14.1.0",
-    "tsx": "^4.20.0",
+    "highlight.js": "^11.13.0",
+    "markdown-it": "^14.3.4",
+    "tsx": "^4.23.16",
     "typescript": "^5.9.3",
     "vite": "^7.1.0",
-    "vue": "^3.5.22",
+    "vue": "^3.5.48",
     "vue-router": "^4.6.3"
   }
 }
