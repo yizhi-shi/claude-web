@@ -780,6 +780,7 @@ const EN: Record<string, string> = {
   "正在收尾，点击可立即取消": "Finishing; click to cancel immediately",
   "正在录音": "Recording",
   "正在听写…": "Listening…",
+  "正在听写 · Enter 发送 · Esc 取消": "Listening · Enter to send · Esc to cancel",
   "没有检测到声音": "No sound detected",
   "正在识别上一段录音…": "Transcribing the previous recording…",
   "没有内容变化": "No changes",

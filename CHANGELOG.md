@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.17.6 — 2026-12-28
+
+- Review-driven polish for the voice capture bar and composer:
+  - The waveform is mapped to the 80–3400 Hz speech band, left-aligned and kept at a 6 px minimum (no empty high-frequency bars), and the stop glyph is larger.
+  - The timer is derived from a start timestamp (background-tab throttling no longer skews it); Escape also cancels while the final transcript is flushing; the textarea keeps focus when recording starts, so streamed partials and Escape work immediately.
+  - While recording, the composer hint switches to “正在听写 · Enter 发送 · Esc 取消” instead of disappearing; the flushing state groups spinner + “处理中” next to the cancel button; a screen-reader live region announces recording/processing and the timer is hidden from assistive tech.
+  - Unified composer control sizing (32 px controls, 4/8 px gaps on the 4px grid, neutral disabled Send), mobile tap targets of at least 32 px (tool buttons, stop button, attachment remove), the recording label stays visible on mobile, and metadata text contrast/size was raised (chat path, session timestamps, sidebar version).
+  - Extended `.smoke/voice-ui-stop-test.mjs` with a 390×844 mobile capture-bar check (no horizontal overflow, label visible, Escape closes) and `.smoke/voice-recording-mobile.png`.
+
 ## 0.17.5 — 2026-12-28
 
 - Voice dictation now shows a Gemini/ChatGPT-style capture bar in the composer while recording: a live 16-bar waveform driven by the microphone spectrum (live sessions reuse the existing audio context analyser; whole-utterance recordings get one on the same stream; browser `SpeechRecognition` falls back to a synthetic pulse), a “正在录音” label, a running timer, and a square stop button that ends dictation and writes the final transcript into the composer. The other four tool buttons and the keyboard hint hide while recording, and the stop button sits next to Send.

@@ -33,6 +33,7 @@ let quietSince = 0;
 const micSilent = ref(false);
 const elapsed = ref(0);
 let elapsedTimer: number | undefined;
+let recordStartedAt = 0;
 const elapsedLabel = computed(() => {
   const seconds = elapsed.value;
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
@@ -74,7 +75,7 @@ function computeWaveBars(): number[] {
     const nyquist = (waveAnalyser.context.sampleRate || 48_000) / 2;
     const bins = waveData.length;
     const lowHz = 80;
-    const highHz = Math.min(6_000, nyquist);
+    const highHz = Math.min(3_400, nyquist);
     for (let i = 0; i < WAVE_BAR_COUNT; i += 1) {
       const from = lowHz * Math.pow(highHz / lowHz, i / WAVE_BAR_COUNT);
       const to = lowHz * Math.pow(highHz / lowHz, (i + 1) / WAVE_BAR_COUNT);
@@ -156,19 +157,25 @@ watch(recording, (active) => {
     elapsedTimer = undefined;
   }
   elapsed.value = 0;
-  window.removeEventListener('keydown', onWindowKeydown, true);
   if (active) {
+    recordStartedAt = Date.now();
     waveRaf = requestAnimationFrame(waveTick);
     elapsedTimer = window.setInterval(() => {
-      elapsed.value += 1;
-    }, 1000);
-    window.addEventListener('keydown', onWindowKeydown, true);
+      elapsed.value = Math.floor((Date.now() - recordStartedAt) / 1000);
+    }, 250);
   }
+});
+
+const engaged = computed(() => recording.value || busy.value);
+
+watch(engaged, (active) => {
+  window.removeEventListener('keydown', onWindowKeydown, true);
+  if (active) window.addEventListener('keydown', onWindowKeydown, true);
 });
 
 /** Escape cancels the dictation before it can reach the turn-interrupt shortcut. */
 function onWindowKeydown(event: KeyboardEvent): void {
-  if (event.key !== 'Escape' || event.isComposing || !recording.value) return;
+  if (event.key !== 'Escape' || event.isComposing || !engaged.value) return;
   event.preventDefault();
   event.stopPropagation();
   cancelDictation();
@@ -880,13 +887,17 @@ onUnmounted(() => {
       class="voice-capture"
       role="group"
       :aria-label="recording ? t('正在录音') : t('处理中')"
+      :title="t('正在听写 · Enter 发送 · Esc 取消')"
     >
+      <span class="sr-only" role="status" aria-live="polite">
+        {{ recording ? t('正在录音') : t('处理中') }}
+      </span>
       <span v-if="recording" class="voice-wave" aria-hidden="true">
         <span
           v-for="(bar, index) in waveBars"
           :key="index"
           class="voice-wave-bar"
-          :style="{ height: `${Math.max(4, Math.round(bar * 22))}px` }"
+          :style="{ height: `${Math.max(6, Math.round(bar * 22))}px` }"
         />
       </span>
       <span v-else class="voice-flush">
@@ -896,7 +907,7 @@ onUnmounted(() => {
       <span v-if="recording" class="voice-label" :class="{ warn: micSilent }">
         {{ micSilent ? t('没有检测到声音') : t('正在录音') }}
       </span>
-      <span v-if="recording" class="voice-time">{{ elapsedLabel }}</span>
+      <span v-if="recording" class="voice-time" aria-hidden="true">{{ elapsedLabel }}</span>
       <button
         type="button"
         class="voice-stop-btn"
@@ -904,7 +915,7 @@ onUnmounted(() => {
         :aria-label="busy ? t('取消语音收尾') : t('结束语音输入')"
         @click="toggleDictation"
       >
-        <Icon :name="busy ? 'x' : 'stopSquare'" :size="15" />
+        <Icon :name="busy ? 'x' : 'stopSquare'" :size="busy ? 15 : 18" />
       </button>
     </div>
     <button

@@ -1003,8 +1003,8 @@ pre {
 }
 
 .side-footer-row .icon-btn {
-  width: 30px;
-  height: 30px;
+  width: 34px;
+  height: 34px;
   flex: none;
 }
 
@@ -1028,8 +1028,8 @@ pre {
   display: flex;
   justify-content: space-between;
   padding: 9px 9px 2px;
-  color: var(--faint);
-  font-size: 10.5px;
+  color: var(--muted);
+  font-size: 11px;
 }
 
 .version-link {
@@ -1888,7 +1888,7 @@ pre {
   align-items: center;
   gap: 5px;
   overflow: hidden;
-  color: var(--faint);
+  color: var(--muted);
   font-size: 11px;
   white-space: nowrap;
 }
@@ -2599,8 +2599,8 @@ pre {
 
 .msg-time {
   margin-top: 4px;
-  color: var(--faint);
-  font-size: 10px;
+  color: var(--muted);
+  font-size: 11px;
 }
 
 .msg-assistant {
@@ -3655,8 +3655,8 @@ pre {
 .composer {
   position: relative;
   display: grid;
-  gap: 5px;
-  padding: 8px 10px 9px;
+  gap: 8px;
+  padding: 8px 12px;
   border: 1px solid var(--border);
   border-radius: 14px;
   background: var(--panel);
@@ -3671,14 +3671,14 @@ pre {
 .composer-bar {
   display: flex;
   align-items: center;
-  gap: 5px;
-  min-height: 29px;
+  gap: 8px;
+  min-height: 32px;
 }
 
 .composer-tools {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 4px;
 }
 
 .composer-bar .composer-hint {
@@ -3696,10 +3696,10 @@ pre {
 .tool-btn {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  height: 27px;
-  padding: 0 7px;
-  border-radius: 7px;
+  gap: 4px;
+  height: 32px;
+  padding: 0 8px;
+  border-radius: 8px;
   color: var(--muted);
   font-size: 11px;
 }
@@ -3714,8 +3714,8 @@ pre {
 }
 
 .composer-hint {
-  color: var(--faint);
-  font-size: 10px;
+  color: var(--muted);
+  font-size: 11px;
 }
 
 .composer-input {
@@ -3831,14 +3831,21 @@ pre {
 
 .queue-hint {
   margin-right: auto;
-  color: var(--faint);
-  font-size: 10.5px;
+  color: var(--muted);
+  font-size: 11px;
 }
 
 .send-btn {
-  height: 33px;
-  padding: 0 13px;
-  border-radius: 9px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 8px;
+}
+
+.send-btn:disabled {
+  opacity: 1;
+  background: var(--panel-soft);
+  border: 1px solid var(--border);
+  color: var(--faint);
 }
 
 .suggest-menu {
@@ -4411,15 +4418,15 @@ pre {
   gap: 8px;
   flex: 1;
   min-width: 0;
-  height: 29px;
+  height: 32px;
 }
 
 .voice-wave {
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   gap: 3px;
-  flex: 1;
+  flex: 0 1 140px;
   min-width: 0;
   height: 22px;
   padding: 0 4px;
@@ -4446,6 +4453,7 @@ pre {
 
 .voice-label {
   flex: none;
+  margin-left: auto;
   color: var(--muted);
   font-size: 11px;
   white-space: nowrap;
@@ -4458,6 +4466,7 @@ pre {
 .voice-flush {
   display: inline-flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 6px;
   flex: 1;
   min-width: 0;
@@ -4468,8 +4477,8 @@ pre {
 .voice-stop-btn {
   display: inline-grid;
   place-items: center;
-  width: 30px;
-  height: 30px;
+  width: 32px;
+  height: 32px;
   flex: none;
   border: 1px solid var(--border);
   border-radius: 9px;
@@ -4498,9 +4507,20 @@ pre {
   min-width: 0;
 }
 
-.composer.voice-active .composer-hint,
 .composer.voice-active .composer-spacer {
   display: none;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 /* ---------- settings ---------- */
@@ -5545,11 +5565,11 @@ pre {
   }
 
   .composer-tools {
-    gap: 1px;
+    gap: 4px;
   }
 
   .composer-bar {
-    gap: 3px;
+    gap: 4px;
   }
 
   .composer-bar .composer-hint {
@@ -5565,15 +5585,23 @@ pre {
   }
 
   .tool-btn {
+    height: 32px;
+    min-width: 32px;
     padding: 0 8px;
   }
 
-  .voice-label {
-    display: none;
+  .attachment-remove {
+    width: 32px;
+    height: 32px;
   }
 
-  .voice-label.warn {
-    display: inline;
+  .composer-stop {
+    padding: 0 8px;
+  }
+
+  .voice-wave {
+    flex-basis: 96px;
+    gap: 2px;
   }
 
   .side-panel {

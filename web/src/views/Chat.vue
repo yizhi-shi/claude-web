@@ -1986,6 +1986,9 @@ const composerPlaceholder = computed(() =>
 function onVoiceStart(): void {
   voiceActive.value = true;
   beginVoiceEdit();
+  // The mic button is replaced by the capture bar, which drops focus to the
+  // body; keep the textarea focused so streamed partials and Escape work.
+  void nextTick(() => textareaRef.value?.focus());
 }
 
 function onVoiceEnd(): void {
@@ -2443,7 +2446,9 @@ onUnmounted(() => {
                 @end="onVoiceEnd"
               />
             </div>
-            <span class="composer-hint">{{ t('Enter 发送 · Shift+Enter 换行 · Esc 停止') }}</span>
+            <span class="composer-hint">
+              {{ voiceActive ? t('正在听写 · Enter 发送 · Esc 取消') : t('Enter 发送 · Shift+Enter 换行 · Esc 停止') }}
+            </span>
             <span class="composer-spacer" />
             <span v-if="running && !stopping" class="queue-hint">{{ t('消息会追加到当前会话') }}</span>
             <button
