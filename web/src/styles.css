@@ -4402,21 +4402,105 @@ pre {
   position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 1px;
+  min-width: 0;
 }
 
-.voice-btn.recording {
+.voice-capture {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  height: 29px;
+}
+
+.voice-wave {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  flex: 1;
+  min-width: 0;
+  height: 22px;
+  padding: 0 4px;
+  overflow: hidden;
   color: var(--danger);
+}
+
+.voice-wave-bar {
+  width: 3px;
+  flex: none;
+  border-radius: 2px;
+  background: currentColor;
+  opacity: 0.9;
+}
+
+.voice-time {
+  flex: none;
+  min-width: 30px;
+  color: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.voice-label {
+  flex: none;
+  color: var(--muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.voice-label.warn {
+  color: var(--danger);
+}
+
+.voice-flush {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.voice-stop-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--panel-soft);
+  color: var(--text);
+  transition: color 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+}
+
+.voice-stop-btn:hover {
+  color: var(--danger);
+  border-color: var(--danger);
   background: var(--danger-soft);
 }
 
-.voice-pulse {
-  width: 6px;
-  height: 6px;
-  margin-left: 2px;
-  border-radius: 50%;
-  background: var(--danger);
-  animation: pulse 1s ease-in-out infinite;
+.composer.voice-active .composer-tools {
+  flex: 1;
+  min-width: 0;
+}
+
+.composer.voice-active .composer-tools > .tool-btn {
+  display: none;
+}
+
+.composer.voice-active .voice-control {
+  flex: 1;
+  min-width: 0;
+}
+
+.composer.voice-active .composer-hint,
+.composer.voice-active .composer-spacer {
+  display: none;
 }
 
 /* ---------- settings ---------- */
@@ -5482,6 +5566,14 @@ pre {
 
   .tool-btn {
     padding: 0 8px;
+  }
+
+  .voice-label {
+    display: none;
+  }
+
+  .voice-label.warn {
+    display: inline;
   }
 
   .side-panel {

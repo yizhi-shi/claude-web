@@ -607,6 +607,7 @@ export class ClaudeRuntime {
       cwd: this.cwd,
       title: this.title,
       model: this.model,
+      modelOverride: this.modelOverride,
       permissionMode: this.permissionMode,
       status: this.status,
       statusDetail: this.statusDetail,

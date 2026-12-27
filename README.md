@@ -251,7 +251,7 @@ systemctl --user restart claude-web
 
 ### 语音识别
 
-在「设置 → 语音识别」选择渠道、填写 Key，保存并设为当前。配置一次后桌面和手机共用，聊天输入框的麦克风按钮会直接开始或结束听写；发送消息时会自动结束当前听写。Key 只写入服务端 `data/voice.json`（0600），页面只显示掩码。
+在「设置 → 语音识别」选择渠道、填写 Key，保存并设为当前。配置一次后桌面和手机共用：点击聊天输入框的麦克风按钮开始听写，底栏显示实时波形、计时和方框停止按钮，点方框停止后把识别文字写入输入框；发送消息时会自动结束当前听写。Key 只写入服务端 `data/voice.json`（0600），页面只显示掩码。
 
 - **Google Gemini**：默认模型 `gemini-3.5-transcribe`。部分地区直连会被拒绝，可以开启「通过中转访问」，填写 HTTPS 中转根地址和鉴权头。
 - **OpenAI 兼容**：预设 OpenAI、Groq、SiliconFlow 和本地 faster-whisper，也适用于任何提供 `/v1/audio/transcriptions` 的服务。

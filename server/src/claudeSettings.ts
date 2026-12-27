@@ -4,6 +4,17 @@ import path from 'node:path';
 
 export type ModelSettingSource = 'local' | 'project' | 'user' | 'env' | 'none';
 
+export interface ClaudeModelAlias {
+  /** Lower-case alias the CLI understands (haiku, sonnet, opus, …). */
+  alias: string;
+  /** Model ID or router alias from ANTHROPIC_DEFAULT_<ALIAS>_MODEL. */
+  model: string;
+  /** Display name from ANTHROPIC_DEFAULT_<ALIAS>_MODEL_NAME, if configured. */
+  name: string;
+  /** Description from ANTHROPIC_DEFAULT_<ALIAS>_MODEL_DESCRIPTION, if configured. */
+  description: string;
+}
+
 export interface ClaudeModelSettings {
   /** Raw top-level `model` from the highest-precedence settings file. */
   configured: string;
@@ -12,8 +23,13 @@ export interface ClaudeModelSettings {
   /** ANTHROPIC_MODEL, the provider fallback when no top-level model is set. */
   envModel: string;
   source: ModelSettingSource;
+  /** Every ANTHROPIC_DEFAULT_<ALIAS>_MODEL mapping, keyed by lower-case alias. */
+  aliases: Record<string, string>;
+  /** The same mappings with their display name and description, in settings order. */
+  aliasList: ClaudeModelAlias[];
   custom: string;
   customName: string;
+  customDescription: string;
   baseUrl: string;
 }
 
@@ -46,12 +62,48 @@ function mergeEnv(files: SettingsFile[]): Record<string, string> {
   return env;
 }
 
+const ALIAS_MODEL = /^ANTHROPIC_DEFAULT_([A-Z0-9_]+)_MODEL$/;
+const ALIAS_MODEL_NAME = /^ANTHROPIC_DEFAULT_([A-Z0-9_]+)_MODEL_NAME$/;
+const ALIAS_MODEL_DESCRIPTION = /^ANTHROPIC_DEFAULT_([A-Z0-9_]+)_MODEL_DESCRIPTION$/;
+
 function resolveAlias(raw: string, env: Record<string, string>): string {
   const alias = raw.replace(/\[1m\]$/i, '').toLowerCase();
-  if (alias === 'haiku') return env.ANTHROPIC_DEFAULT_HAIKU_MODEL || raw;
-  if (alias === 'sonnet') return env.ANTHROPIC_DEFAULT_SONNET_MODEL || raw;
-  if (alias === 'opus') return env.ANTHROPIC_DEFAULT_OPUS_MODEL || raw;
-  return raw;
+  if (!/^[a-z][a-z0-9_-]*$/.test(alias)) return raw;
+  return env[`ANTHROPIC_DEFAULT_${alias.toUpperCase()}_MODEL`] || raw;
+}
+
+/**
+ * Collect every ANTHROPIC_DEFAULT_<ALIAS>_MODEL entry plus its optional
+ * _NAME / _DESCRIPTION companions. Nothing is hard-coded: whatever aliases the
+ * settings file maps are exactly the ones the model panel offers.
+ */
+function collectAliases(env: Record<string, string>): ClaudeModelAlias[] {
+  const byAlias = new Map<string, ClaudeModelAlias>();
+  for (const [key, value] of Object.entries(env)) {
+    if (!value) continue;
+    const entry = (alias: string): ClaudeModelAlias => {
+      const lower = alias.toLowerCase();
+      let item = byAlias.get(lower);
+      if (!item) {
+        item = { alias: lower, model: '', name: '', description: '' };
+        byAlias.set(lower, item);
+      }
+      return item;
+    };
+    const model = key.match(ALIAS_MODEL);
+    if (model) {
+      entry(model[1]).model = value;
+      continue;
+    }
+    const name = key.match(ALIAS_MODEL_NAME);
+    if (name) {
+      entry(name[1]).name = value;
+      continue;
+    }
+    const description = key.match(ALIAS_MODEL_DESCRIPTION);
+    if (description) entry(description[1]).description = value;
+  }
+  return [...byAlias.values()].filter((item) => item.model);
 }
 
 /**
@@ -75,16 +127,22 @@ export function readClaudeModelSettings(cwd?: string): ClaudeModelSettings {
     ? readSettings(path.join(cwd, '.claude', 'settings.local.json'))
     : ({} as SettingsFile);
   const env = mergeEnv([user, project, local]);
-  for (const key of [
-    'ANTHROPIC_MODEL',
-    'ANTHROPIC_DEFAULT_HAIKU_MODEL',
-    'ANTHROPIC_DEFAULT_SONNET_MODEL',
-    'ANTHROPIC_DEFAULT_OPUS_MODEL',
-    'ANTHROPIC_CUSTOM_MODEL_OPTION',
-    'ANTHROPIC_CUSTOM_MODEL_OPTION_NAME',
-    'ANTHROPIC_BASE_URL',
-  ]) {
-    if (!env[key] && process.env[key] !== undefined) env[key] = process.env[key]!.trim();
+  // Settings win over the service environment. Aliases are matched generically
+  // so a provider can map fable (or any future alias) without a code change.
+  for (const [key, value] of Object.entries(process.env)) {
+    if (value === undefined || env[key]) continue;
+    if (
+      key === 'ANTHROPIC_MODEL' ||
+      key === 'ANTHROPIC_CUSTOM_MODEL_OPTION' ||
+      key === 'ANTHROPIC_CUSTOM_MODEL_OPTION_NAME' ||
+      key === 'ANTHROPIC_CUSTOM_MODEL_OPTION_DESCRIPTION' ||
+      key === 'ANTHROPIC_BASE_URL' ||
+      ALIAS_MODEL.test(key) ||
+      ALIAS_MODEL_NAME.test(key) ||
+      ALIAS_MODEL_DESCRIPTION.test(key)
+    ) {
+      env[key] = value.trim();
+    }
   }
 
   let configured = '';
@@ -109,14 +167,18 @@ export function readClaudeModelSettings(cwd?: string): ClaudeModelSettings {
       : resolveAlias(configured, env)
     : envModel;
   if (!configured && envModel) source = 'env';
+  const aliasList = collectAliases(env);
 
   return {
     configured,
     resolved,
     envModel,
     source,
+    aliases: Object.fromEntries(aliasList.map((item) => [item.alias, item.model])),
+    aliasList,
     custom: env.ANTHROPIC_CUSTOM_MODEL_OPTION || '',
     customName: env.ANTHROPIC_CUSTOM_MODEL_OPTION_NAME || '',
+    customDescription: env.ANTHROPIC_CUSTOM_MODEL_OPTION_DESCRIPTION || '',
     baseUrl: env.ANTHROPIC_BASE_URL || '',
   };
 }

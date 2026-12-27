@@ -251,7 +251,7 @@ Workspaces can be extended under Settings → Workspace directories, where you c
 
 ### Voice input
 
-Choose a provider and enter its key under Settings → Voice, then save and make it current. Configuration is shared by desktop and mobile; the mic button in the composer starts or stops dictation directly, and sending a message ends dictation automatically. Keys are written only to server-side `data/voice.json` (0600), and the page shows a mask.
+Choose a provider and enter its key under Settings → Voice, then save and make it current. Configuration is shared by desktop and mobile: the mic button in the composer starts dictation, the bar shows a live waveform, a timer and a square stop button, and stopping puts the transcript into the composer; sending a message ends dictation automatically. Keys are written only to server-side `data/voice.json` (0600), and the page shows a mask.
 
 - **Google Gemini**: default model `gemini-3.5-transcribe`. Direct access is rejected in some regions; enable "access through relay" and enter the HTTPS relay root URL and auth header.
 - **OpenAI-compatible**: presets for OpenAI, Groq, SiliconFlow and local faster-whisper; works with any service exposing `/v1/audio/transcriptions`.

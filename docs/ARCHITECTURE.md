@@ -87,7 +87,7 @@ data/
 
 ## 模型设置
 
-`claudeSettings.ts` 每次按需读取 `~/.claude/settings.json`、项目 `.claude/settings.json` 与 `settings.local.json`（`CLAUDE_CONFIG_DIR` 优先），local > project > user 取顶层 `model`，并把 `haiku` / `sonnet` / `opus` 通过 `ANTHROPIC_DEFAULT_*_MODEL` 解析为实际模型；旁问在没有显式会话模型时也回退到这个默认值（例如 `deepseek-last`）。CLI 内部 `ANTHROPIC_MODEL` 的优先级高于 settings 顶层 `model`，因此 runtime 启动时会把 settings 模型显式传给 query；只有用户新建/切换模型才写入 `SessionMeta.model`（`modelExplicit: true`），init 返回的实际模型只用于状态展示，不落成会话覆盖值。`/api/config` 也走同一个读取器，所以修改 settings 后刷新页面即可生效。
+`claudeSettings.ts` 每次按需读取 `~/.claude/settings.json`、项目 `.claude/settings.json` 与 `settings.local.json`（`CLAUDE_CONFIG_DIR` 优先），local > project > user 取顶层 `model`，并把任意别名（`haiku` / `sonnet` / `opus` / `fable` …）通过 `ANTHROPIC_DEFAULT_<ALIAS>_MODEL` 解析为实际模型；别名表和显示名都不做硬编码：settings 里出现的每个 `ANTHROPIC_DEFAULT_<ALIAS>_MODEL` 及其可选的 `_NAME` / `_DESCRIPTION` 都会进入 `/api/config.models.aliasList`，`ANTHROPIC_CUSTOM_MODEL_OPTION` 及其 `_NAME` / `_DESCRIPTION` 也原样下发。旁问在没有显式会话模型时也回退到这个默认值（例如 `deepseek-last`）。CLI 内部 `ANTHROPIC_MODEL` 的优先级高于 settings 顶层 `model`，因此 runtime 启动时会把 settings 模型显式传给 query；只有用户新建/切换模型才写入 `SessionMeta.model`（`modelExplicit: true`），init 返回的实际模型只用于状态展示，不落成会话覆盖值。`/api/config` 也走同一个读取器，所以修改 settings 后刷新页面即可生效。会话状态里的 `modelOverride` 只表示用户的显式选择；为空即“跟随设置默认”，模型面板据此高亮「默认」；面板卡片、当前模型和聊天头部 chip 的显示名全部由 `resolveModelName` 按 settings 解析。
 
 ## 检查点与回退
 

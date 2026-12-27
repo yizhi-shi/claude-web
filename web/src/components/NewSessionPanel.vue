@@ -45,6 +45,12 @@ const currentModel = computed(() => appConfig.value?.models.current ?? '');
 const resolvedModel = computed(() => appConfig.value?.models.resolved ?? '');
 const customModel = computed(() => appConfig.value?.models.custom ?? '');
 const customModelName = computed(() => appConfig.value?.models.customName ?? '');
+const aliasOptions = computed(() =>
+  (appConfig.value?.models.aliasList ?? []).map((entry) => ({
+    alias: entry.alias,
+    label: entry.name || entry.model,
+  })),
+);
 const selectedMode = computed(() => modes.value.find((mode) => mode.value === permissionMode.value));
 const modeSummary = computed(() =>
   selectedMode.value ? t(selectedMode.value.label) : t('默认权限'),
@@ -390,6 +396,7 @@ onMounted(async () => {
         <datalist id="model-options">
           <option v-if="currentModel" :value="currentModel" />
           <option v-if="resolvedModel && resolvedModel !== currentModel" :value="resolvedModel" />
+          <option v-for="item in aliasOptions" :key="item.alias" :value="item.alias">{{ item.label }}</option>
           <option v-if="customModel" :value="customModel">{{ customModelName }}</option>
         </datalist>
       </label>

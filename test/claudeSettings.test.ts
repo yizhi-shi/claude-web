@@ -5,17 +5,6 @@ import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { readClaudeModelSettings } from '../server/src/claudeSettings.ts';
 
-const keys = [
-  'HOME',
-  'CLAUDE_CONFIG_DIR',
-  'ANTHROPIC_MODEL',
-  'ANTHROPIC_DEFAULT_HAIKU_MODEL',
-  'ANTHROPIC_DEFAULT_SONNET_MODEL',
-  'ANTHROPIC_DEFAULT_OPUS_MODEL',
-  'ANTHROPIC_CUSTOM_MODEL_OPTION',
-  'ANTHROPIC_CUSTOM_MODEL_OPTION_NAME',
-  'ANTHROPIC_BASE_URL',
-];
 const saved: Record<string, string | undefined> = {};
 let root = '';
 let home = '';
@@ -27,7 +16,16 @@ function write(file: string, value: unknown): void {
 }
 
 before(() => {
-  for (const key of keys) saved[key] = process.env[key];
+  // Isolate from any ANTHROPIC_* values in the host environment: the reader
+  // falls back to process.env for every alias key it can parse.
+  for (const key of Object.keys(process.env)) {
+    if (key.startsWith('ANTHROPIC_')) {
+      saved[key] = process.env[key];
+      delete process.env[key];
+    }
+  }
+  saved.HOME = process.env.HOME;
+  saved.CLAUDE_CONFIG_DIR = process.env.CLAUDE_CONFIG_DIR;
   root = fs.mkdtempSync(path.join(os.tmpdir(), 'claude-settings-'));
   home = path.join(root, 'home');
   workspace = path.join(root, 'workspace');
@@ -35,15 +33,13 @@ before(() => {
   fs.mkdirSync(workspace, { recursive: true });
   process.env.HOME = home;
   process.env.CLAUDE_CONFIG_DIR = path.join(home, '.claude');
-  for (const key of keys) {
-    if (key !== 'HOME' && key !== 'CLAUDE_CONFIG_DIR') delete process.env[key];
-  }
 });
 
 after(() => {
-  for (const key of keys) {
-    if (saved[key] === undefined) delete process.env[key];
-    else process.env[key] = saved[key];
+  delete process.env.ANTHROPIC_MODEL;
+  for (const [key, value] of Object.entries(saved)) {
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
   }
   fs.rmSync(root, { recursive: true, force: true });
 });
@@ -61,6 +57,44 @@ test('top-level model resolves through ANTHROPIC_DEFAULT_*_MODEL', () => {
   assert.equal(settings.resolved, 'haiku-target');
   assert.equal(settings.envModel, 'provider-default');
   assert.equal(settings.source, 'user');
+  assert.equal(settings.aliases.haiku, 'haiku-target');
+  assert.deepEqual(settings.aliasList, [
+    { alias: 'haiku', model: 'haiku-target', name: '', description: '' },
+  ]);
+});
+
+test('alias table covers provider-specific aliases and display names without code changes', () => {
+  write(path.join(home, '.claude', 'settings.json'), {
+    model: 'fable[1m]',
+    env: {
+      ANTHROPIC_MODEL: 'provider-default',
+      ANTHROPIC_DEFAULT_FABLE_MODEL: 'fable-target',
+      ANTHROPIC_DEFAULT_FABLE_MODEL_NAME: 'Fable Display',
+      ANTHROPIC_DEFAULT_FABLE_MODEL_DESCRIPTION: 'Fable details',
+      ANTHROPIC_DEFAULT_OPUS_MODEL: 'opus-target',
+      ANTHROPIC_CUSTOM_MODEL_OPTION: 'vendor-custom',
+      ANTHROPIC_CUSTOM_MODEL_OPTION_NAME: 'Vendor Custom',
+      ANTHROPIC_CUSTOM_MODEL_OPTION_DESCRIPTION: 'Vendor custom description',
+    },
+  });
+  const settings = readClaudeModelSettings();
+  assert.equal(settings.resolved, 'fable-target');
+  assert.deepEqual(settings.aliases, {
+    fable: 'fable-target',
+    opus: 'opus-target',
+  });
+  assert.deepEqual(settings.aliasList, [
+    {
+      alias: 'fable',
+      model: 'fable-target',
+      name: 'Fable Display',
+      description: 'Fable details',
+    },
+    { alias: 'opus', model: 'opus-target', name: '', description: '' },
+  ]);
+  assert.equal(settings.custom, 'vendor-custom');
+  assert.equal(settings.customName, 'Vendor Custom');
+  assert.equal(settings.customDescription, 'Vendor custom description');
 });
 
 test('project and local settings override the user model', () => {

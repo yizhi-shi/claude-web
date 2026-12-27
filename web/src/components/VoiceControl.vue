@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { ApiError, api } from '../api';
 import { t, translateServerMessage } from '../i18n';
 import { toast } from '../store';
@@ -17,6 +17,26 @@ const config = ref<VoiceConfigView | null>(null);
 const recording = ref(false);
 const starting = ref(false);
 const busy = ref(false);
+
+/** Number of bars in the live capture waveform (Gemini-style tick row). */
+const WAVE_BAR_COUNT = 16;
+/** Normalized 0.1..1 bar levels; the template scales them into pixels. */
+const waveBars = ref<number[]>(Array.from({ length: WAVE_BAR_COUNT }, () => 0.12));
+
+let waveContext: AudioContext | null = null;
+let waveAnalyser: AnalyserNode | null = null;
+let waveData: Uint8Array | null = null;
+let waveRaf = 0;
+let waveLastAt = 0;
+let wavePhase = 0;
+let quietSince = 0;
+const micSilent = ref(false);
+const elapsed = ref(0);
+let elapsedTimer: number | undefined;
+const elapsedLabel = computed(() => {
+  const seconds = elapsed.value;
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+});
 
 let recorder: MediaRecorder | null = null;
 let stream: MediaStream | null = null;
@@ -42,6 +62,117 @@ let liveFinalReceived = false;
 let discardSegment = false;
 let browserCancelled = false;
 let transcribeToken = 0;
+
+function idleWave(): number[] {
+  return Array.from({ length: WAVE_BAR_COUNT }, () => 0.12);
+}
+
+function computeWaveBars(): number[] {
+  const out: number[] = [];
+  if (waveAnalyser && waveData) {
+    waveAnalyser.getByteFrequencyData(waveData);
+    const nyquist = (waveAnalyser.context.sampleRate || 48_000) / 2;
+    const bins = waveData.length;
+    const lowHz = 80;
+    const highHz = Math.min(6_000, nyquist);
+    for (let i = 0; i < WAVE_BAR_COUNT; i += 1) {
+      const from = lowHz * Math.pow(highHz / lowHz, i / WAVE_BAR_COUNT);
+      const to = lowHz * Math.pow(highHz / lowHz, (i + 1) / WAVE_BAR_COUNT);
+      const start = Math.max(0, Math.min(bins - 1, Math.floor((from / nyquist) * bins)));
+      const end = Math.max(start + 1, Math.min(bins, Math.ceil((to / nyquist) * bins)));
+      let peak = 0;
+      for (let j = start; j < end; j += 1) peak = Math.max(peak, waveData[j] ?? 0);
+      out.push(0.12 + Math.min(1, Math.pow(peak / 180, 1.25)) * 0.88);
+    }
+    return out;
+  }
+  // Built-in SpeechRecognition exposes no audio stream; keep the bar alive
+  // with a gentle synthetic pulse instead of a real spectrum.
+  wavePhase += 0.45;
+  for (let i = 0; i < WAVE_BAR_COUNT; i += 1) {
+    const sway = Math.sin(wavePhase + i * 0.55) * Math.sin(wavePhase * 0.37 + i * 0.2);
+    out.push(0.12 + Math.abs(sway) * 0.6);
+  }
+  return out;
+}
+
+function waveTick(now: number): void {
+  if (!recording.value) {
+    waveRaf = 0;
+    return;
+  }
+  waveRaf = requestAnimationFrame(waveTick);
+  if (now - waveLastAt < 55) return;
+  waveLastAt = now;
+  const bars = computeWaveBars();
+  waveBars.value = bars;
+  if (!waveAnalyser) {
+    micSilent.value = false;
+    quietSince = 0;
+    return;
+  }
+  // Surface a "no sound" hint when the microphone stays quiet for a while, so
+  // a muted or wrong input device is visible instead of just failing to type.
+  const loud = Math.max(...bars) > 0.16;
+  if (loud) {
+    quietSince = 0;
+    micSilent.value = false;
+  } else if (quietSince === 0) {
+    quietSince = now;
+  } else if (now - quietSince > 4_000) {
+    micSilent.value = true;
+  }
+}
+
+function startWaveMeter(context: AudioContext, source: AudioNode): void {
+  const analyser = context.createAnalyser();
+  analyser.fftSize = 256;
+  analyser.smoothingTimeConstant = 0.7;
+  source.connect(analyser);
+  waveAnalyser = analyser;
+  waveData = new Uint8Array(analyser.frequencyBinCount);
+}
+
+function stopWaveMeter(): void {
+  waveAnalyser = null;
+  waveData = null;
+  if (waveContext) {
+    const context = waveContext;
+    waveContext = null;
+    void context.close().catch(() => undefined);
+  }
+}
+
+watch(recording, (active) => {
+  if (waveRaf) cancelAnimationFrame(waveRaf);
+  waveRaf = 0;
+  wavePhase = 0;
+  waveLastAt = 0;
+  quietSince = 0;
+  micSilent.value = false;
+  waveBars.value = idleWave();
+  if (elapsedTimer !== undefined) {
+    window.clearInterval(elapsedTimer);
+    elapsedTimer = undefined;
+  }
+  elapsed.value = 0;
+  window.removeEventListener('keydown', onWindowKeydown, true);
+  if (active) {
+    waveRaf = requestAnimationFrame(waveTick);
+    elapsedTimer = window.setInterval(() => {
+      elapsed.value += 1;
+    }, 1000);
+    window.addEventListener('keydown', onWindowKeydown, true);
+  }
+});
+
+/** Escape cancels the dictation before it can reach the turn-interrupt shortcut. */
+function onWindowKeydown(event: KeyboardEvent): void {
+  if (event.key !== 'Escape' || event.isComposing || !recording.value) return;
+  event.preventDefault();
+  event.stopPropagation();
+  cancelDictation();
+}
 
 const activeProvider = computed<VoiceProviderId>(() => config.value?.active ?? 'gemini');
 const active = computed(() => config.value?.providers[activeProvider.value]);
@@ -159,6 +290,7 @@ async function startSegment(): Promise<void> {
       if (event.data.size > 0) chunks.push(event.data);
     };
     rec.onstop = () => {
+      stopWaveMeter();
       stream?.getTracks().forEach((track) => track.stop());
       stream = null;
       recorder = null;
@@ -175,7 +307,9 @@ async function startSegment(): Promise<void> {
     recording.value = true;
     emit('start');
     rec.start();
+    startSegmentWave();
   } catch (err) {
+    stopWaveMeter();
     stream?.getTracks().forEach((track) => track.stop());
     stream = null;
     recorder = null;
@@ -200,8 +334,24 @@ function stopSegment(): void {
   }
 }
 
+/** Whole-utterance MediaRecorder mode gets its own analyser on the same stream. */
+function startSegmentWave(): void {
+  if (!stream || typeof AudioContext === 'undefined') return;
+  try {
+    stopWaveMeter();
+    const context = new AudioContext();
+    waveContext = context;
+    void context.resume().catch(() => undefined);
+    const source = context.createMediaStreamSource(stream);
+    startWaveMeter(context, source);
+  } catch {
+    stopWaveMeter();
+  }
+}
+
 function cleanupLiveAudio(): void {
   liveAudioActive = false;
+  stopWaveMeter();
   if (liveProcessor) {
     liveProcessor.onaudioprocess = null;
     try {
@@ -342,6 +492,7 @@ function startLiveAudio(): Promise<void> {
     source.connect(processor);
     // ScriptProcessor needs a destination connection to run in some browsers.
     processor.connect(context.destination);
+    startWaveMeter(context, source);
   })();
 }
 
@@ -724,17 +875,48 @@ onUnmounted(() => {
 
 <template>
   <div class="voice-control">
+    <div
+      v-if="recording || busy"
+      class="voice-capture"
+      role="group"
+      :aria-label="recording ? t('正在录音') : t('处理中')"
+    >
+      <span v-if="recording" class="voice-wave" aria-hidden="true">
+        <span
+          v-for="(bar, index) in waveBars"
+          :key="index"
+          class="voice-wave-bar"
+          :style="{ height: `${Math.max(4, Math.round(bar * 22))}px` }"
+        />
+      </span>
+      <span v-else class="voice-flush">
+        <span class="spinner tiny" />
+        {{ t('处理中') }}
+      </span>
+      <span v-if="recording" class="voice-label" :class="{ warn: micSilent }">
+        {{ micSilent ? t('没有检测到声音') : t('正在录音') }}
+      </span>
+      <span v-if="recording" class="voice-time">{{ elapsedLabel }}</span>
+      <button
+        type="button"
+        class="voice-stop-btn"
+        :title="busy ? t('正在收尾，点击可立即取消') : t('结束语音输入')"
+        :aria-label="busy ? t('取消语音收尾') : t('结束语音输入')"
+        @click="toggleDictation"
+      >
+        <Icon :name="busy ? 'x' : 'stopSquare'" :size="15" />
+      </button>
+    </div>
     <button
+      v-else
       class="tool-btn voice-btn"
-      :class="{ recording, busy }"
       :disabled="starting"
-      :title="busy ? t('正在收尾，点击可立即取消') : recording ? t('结束语音输入') : t('语音输入（边说边写）')"
-      :aria-label="busy ? t('取消语音收尾') : recording ? t('结束语音输入') : t('语音输入')"
+      :title="t('语音输入（边说边写）')"
+      :aria-label="t('语音输入')"
       @click="toggleDictation"
     >
       <Icon name="mic" :size="16" />
-      <span>{{ busy ? t('处理中') : recording ? t('结束') : t('语音') }}</span>
-      <span v-if="recording" class="voice-pulse" />
+      <span>{{ t('语音') }}</span>
     </button>
   </div>
 </template>

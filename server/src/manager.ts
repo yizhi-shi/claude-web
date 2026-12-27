@@ -792,12 +792,14 @@ export class SessionManager {
         : meta.status === 'running' || meta.status === 'waiting_permission'
           ? 'stopped'
           : meta.status;
+    const modelOverride = this.sessionModelOverride(meta);
     return {
       id: meta.id,
       claudeSessionId: meta.claudeSessionId,
       cwd: meta.cwd,
       title: meta.title,
-      model: this.sessionModelOverride(meta),
+      model: modelOverride,
+      modelOverride,
       permissionMode: meta.permissionMode,
       status,
       statusDetail: meta.lastError,

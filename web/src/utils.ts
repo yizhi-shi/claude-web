@@ -3,7 +3,7 @@ import { diffLines } from 'diff';
 import hljs from 'highlight.js/lib/common';
 import MarkdownIt from 'markdown-it';
 import { t } from './i18n';
-import type { ContentBlock } from './types';
+import type { AppConfig, ContentBlock, EffortLevel } from './types';
 
 function escapeHtml(value: string): string {
   return value
@@ -56,6 +56,24 @@ export function prettyPath(value: string): string {
   if (value === '/root') return '~';
   if (value.startsWith('/root/')) return `~/${value.slice(6)}`;
   return value;
+}
+
+/**
+ * Resolve a raw model id / alias to the display name configured in
+ * settings.json (ANTHROPIC_DEFAULT_<ALIAS>_MODEL_NAME, else the resolved model
+ * id). Unknown values pass through unchanged so CLI-only aliases still show.
+ */
+export function resolveModelName(
+  models: AppConfig['models'] | undefined,
+  raw: string | undefined,
+): string {
+  const value = raw?.trim();
+  if (!value) return '';
+  if (value === models?.custom && models?.customName) return models.customName;
+  const alias = value.replace(/\[1m\]$/i, '').toLowerCase();
+  const entry = models?.aliasList?.find((item) => item.alias === alias);
+  if (entry) return entry.name || entry.model || value;
+  return models?.aliases?.[alias] || value;
 }
 
 export function formatRelative(value: string | number | undefined): string {
@@ -275,6 +293,21 @@ export function statusLabel(status: string | undefined): string {
     default:
       return t('历史');
   }
+}
+
+const EFFORT_LABELS: Record<EffortLevel, string> = {
+  low: '低',
+  medium: '中',
+  high: '高',
+  xhigh: '很高',
+  max: '最高',
+};
+
+/** Localized label for a reasoning-effort level; falls back to the raw value. */
+export function effortLabel(level: string | null | undefined): string {
+  if (!level) return '';
+  const key = EFFORT_LABELS[level as EffortLevel];
+  return key ? t(key) : level;
 }
 
 export function statusTone(status: string | undefined): 'on' | 'busy' | 'warn' | 'off' | 'error' {

@@ -30,11 +30,13 @@ import type {
 } from '../types';
 import {
   basename,
+  effortLabel,
   formatCost,
   formatDuration,
   formatTokens,
   prettyPath,
   renderMarkdown,
+  resolveModelName,
 } from '../utils';
 
 const route = useRoute();
@@ -416,10 +418,9 @@ const items = computed(() => chat.visibleItems());
 const title = computed(() => state.value?.title || t('新会话'));
 const status = computed(() => state.value?.status ?? 'idle');
 const modelLabel = computed(() => {
-  const sessionModel = state.value?.model?.trim();
-  if (sessionModel) return sessionModel;
   const models = appConfig.value?.models;
-  return models?.configured || models?.resolved || t('默认模型');
+  const raw = state.value?.model?.trim() || models?.configured || models?.resolved;
+  return resolveModelName(models, raw) || t('默认模型');
 });
 const modelTitle = computed(() => {
   const models = appConfig.value?.models;
@@ -1722,7 +1723,7 @@ async function applyEffort(level: EffortLevel | null): Promise<void> {
   try {
     const result = await api.setEffort(sessionId.value, level);
     if (state.value) state.value.effort = (result.effort as EffortLevel | null) ?? undefined;
-    toast(level ? t('推理强度已切换为 {level}', { level }) : t('已恢复默认推理强度'), 'success');
+    toast(level ? t('推理强度已切换为 {level}', { level: effortLabel(level) }) : t('已恢复默认推理强度'), 'success');
   } catch (err) {
     toast(err instanceof ApiError ? translateServerMessage(err.message) : t('切换推理强度失败'), 'error');
   } finally {
@@ -1939,6 +1940,11 @@ function onKeydown(event: KeyboardEvent): void {
     closeMenu();
     return;
   }
+  if (event.key === 'Escape' && voiceActive.value && !event.isComposing) {
+    event.preventDefault();
+    voiceControlRef.value?.cancel();
+    return;
+  }
   if (event.key === 'Escape' && running.value && !event.isComposing) {
     event.preventDefault();
     void interrupt();
@@ -1970,6 +1976,22 @@ interface VoiceEdit {
 }
 
 let voiceEdit: VoiceEdit | null = null;
+const voiceActive = ref(false);
+const composerPlaceholder = computed(() =>
+  voiceActive.value
+    ? t('正在听写…')
+    : t('给 Claude 一个任务，输入 / 命令、@ 文件，或粘贴/拖入附件…'),
+);
+
+function onVoiceStart(): void {
+  voiceActive.value = true;
+  beginVoiceEdit();
+}
+
+function onVoiceEnd(): void {
+  voiceActive.value = false;
+  finishVoiceEdit();
+}
 
 function beginVoiceEdit(): void {
   const el = textareaRef.value;
@@ -2313,7 +2335,7 @@ onUnmounted(() => {
           @respond="respond"
         />
 
-        <div class="composer">
+        <div class="composer" :class="{ 'voice-active': voiceActive }">
           <div v-if="menuType !== 'none'" class="suggest-menu">
             <div class="suggest-head">
               <span>{{ menuType === 'slash' ? t('命令与技能') : t('引用文件') }}</span>
@@ -2381,7 +2403,7 @@ onUnmounted(() => {
             v-model="draft"
             class="composer-input"
             rows="1"
-            :placeholder="t('给 Claude 一个任务，输入 / 命令、@ 文件，或粘贴/拖入附件…')"
+            :placeholder="composerPlaceholder"
             spellcheck="false"
             @input="onInput"
             @keydown="onKeydown"
@@ -2415,10 +2437,10 @@ onUnmounted(() => {
               </button>
               <VoiceControl
                 ref="voiceControlRef"
-                @start="beginVoiceEdit"
+                @start="onVoiceStart"
                 @partial="renderVoicePartial"
                 @text="insertVoiceText"
-                @end="finishVoiceEdit"
+                @end="onVoiceEnd"
               />
             </div>
             <span class="composer-hint">{{ t('Enter 发送 · Shift+Enter 换行 · Esc 停止') }}</span>

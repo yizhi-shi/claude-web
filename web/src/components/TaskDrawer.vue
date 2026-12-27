@@ -139,7 +139,7 @@ onUnmounted(() => {
         <div class="task-card-meta">
           <span>{{ duration(task) }}</span>
           <span v-if="task.lastToolName" class="task-tool">{{ task.lastToolName }}</span>
-          <span v-if="task.usage?.totalTokens">{{ formatTokens(task.usage.totalTokens) }} tokens</span>
+          <span v-if="task.usage?.totalTokens">{{ t('{n} token', { n: formatTokens(task.usage.totalTokens) }) }}</span>
           <span v-if="task.usage?.toolUses">{{ task.usage.toolUses }} {{ t('次工具') }}</span>
         </div>
         <p v-if="task.summary" class="task-summary">{{ task.summary }}</p>

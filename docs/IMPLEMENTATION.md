@@ -193,8 +193,9 @@ CLI 对未拦截命令返回的 assistant 消息可能带 `model: "<synthetic>"`
 
 - `task_started/progress/updated/notification` 和 `background_tasks_changed` 映射到 `ClaudeRuntime.tasks`；前台工具通过 `currentTool/activeTools` 下发，并附带命令/文件摘要。任务抽屉同时显示前台工具和后台任务；后台任务可停止：`POST /api/sessions/:id/tasks/:taskId/stop` → `manager.stopTask()` → SDK `Query.stopTask()`；前台工具用“停止当前回合”。停止结果由后续任务事件确认。
 - `result.usage` 解析为 `TurnUsageView`，写入 `SessionMeta.usage`，重连/重启后仍能在状态页显示；`rate_limit_event` 存入 `state.rateLimits`，状态页显示 5h/7d 利用率与重置时间。
-- 推理强度：`DEFAULT_EFFORT`（默认 max）作为会话默认；新会话/恢复会话把 `SessionMeta.effort ?? DEFAULT_EFFORT` 传给 SDK `Options.effort`；运行中 `POST /api/sessions/:id/effort` → `Query.applyFlagSettings({ effortLevel })`；`max` 只作用于当前会话，不写入 settings。
+- 推理强度：`DEFAULT_EFFORT`（默认 max）作为会话默认；新会话/恢复会话把 `SessionMeta.effort ?? DEFAULT_EFFORT` 传给 SDK `Options.effort`；运行中 `POST /api/sessions/:id/effort` → `Query.applyFlagSettings({ effortLevel })`；`max` 只作用于当前会话，不写入 settings。面板、提示、toast 与“服务端默认”统一经 `effortLabel()` 显示 低/中/高/很高/最高（EN: Low/Medium/High/Very high/Max），不直接展示枚举值。
 - 默认模型：runtime 启动前先用 `readClaudeModelSettings(cwd).configured` 填 `state.model`（例如 `deepseek-last`），CLI init 返回实际值后覆盖；旁问优先使用显式会话模型，否则使用当前 settings 默认值，再回退 runtime/meta。
+- 模型面板：全部由 settings.json 生成，不写死别名或显示名——`/api/config.models.aliasList` 输出每个 `ANTHROPIC_DEFAULT_<ALIAS>_MODEL` 及其 `_NAME` / `_DESCRIPTION`，模型卡片标题用 `_NAME`（没有则用别名），副标题/悬浮提示用实际指向和 `_DESCRIPTION`；`ANTHROPIC_CUSTOM_MODEL_OPTION` 及其 `_NAME` / `_DESCRIPTION` 追加为自定义模型卡片。`state.modelOverride` 为空时高亮「默认」，有值时高亮对应别名或自定义 ID；当前模型与聊天头部 chip 的显示名也经 `resolveModelName` 按 settings 解析。
 - 模型面板同时显示缓存读取/写入、缓存命中率、5m/1h 有效期估计；上下文刷新使用 `getContextUsage({ detail: 'summary' })`。
 
 ### 历史分页、追加消息与运行中发送
@@ -217,9 +218,9 @@ CLI 对未拦截命令返回的 assistant 消息可能带 `model: "<synthetic>"`
 
 ### 模型设置读取
 
-- `server/src/claudeSettings.ts` 按 local → project → user 读取顶层 `model`，合并 `env`，并把别名解析到 `ANTHROPIC_DEFAULT_HAIKU_MODEL` / `SONNET` / `OPUS`；`CLAUDE_CONFIG_DIR` 优先于 `~/.claude`。读取发生在每次 `/api/config` 和 runtime 启动时，不缓存，所以修改 settings.json 后刷新页面即可。
+- `server/src/claudeSettings.ts` 按 local → project → user 读取顶层 `model`，合并 `env`，并把任意别名泛化解析到 `ANTHROPIC_DEFAULT_<ALIAS>_MODEL`（不再只认 haiku/sonnet/opus），同时收集 `_MODEL_NAME` / `_MODEL_DESCRIPTION` 与 `ANTHROPIC_CUSTOM_MODEL_OPTION(_NAME/_DESCRIPTION)`；`CLAUDE_CONFIG_DIR` 优先于 `~/.claude`。读取发生在每次 `/api/config` 和 runtime 启动时，不缓存，所以修改 settings.json 后刷新页面即可。
 - CLI 的 `ANTHROPIC_MODEL` 环境变量优先级高于 settings 顶层 `model`。runtime 启动时显式传 `model: settingsModel`（若有），解决“设置写 haiku、实际却用 provider env 模型”的问题。init 返回的实际模型只写状态，不写 `SessionMeta.model`；只有新建会话指定或 `/model` 切换才写 `model` + `modelExplicit: true`。旧版本 init 自动写入的 env 模型会被 `sessionModelOverride()` 识别并忽略。
-- 右上角 chip 显示实际会话模型（init 解析后的 ID）；无运行时会话显示 settings 配置值。设置页/模型面板同时展示“设置值 → 实际模型”。
+- 右上角 chip 与当前模型显示通过 `resolveModelName` 把原始 ID/别名解析成 settings 里的 `_NAME`（无则解析后的模型 ID）；无运行时会话显示 settings 配置值。设置页/模型面板同时展示“设置值 → 实际模型”。
 
 ### 流式增量、检查点与配额
 

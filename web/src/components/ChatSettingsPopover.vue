@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import { t } from '../i18n';
+import { locale, t } from '../i18n';
 import type {
   AppConfig,
   EffortLevel,
@@ -10,7 +10,7 @@ import type {
   SessionRuntimeState,
   SettingsTab,
 } from '../types';
-import { formatCost, formatTokens, prettyPath, statusLabel } from '../utils';
+import { effortLabel, formatCost, formatTokens, prettyPath, resolveModelName, statusLabel } from '../utils';
 import Icon from './Icon.vue';
 
 const props = defineProps<{
@@ -50,28 +50,119 @@ const settingsTabs: Array<{ value: SettingsTab; label: string }> = [
   { value: 'info', label: '状态' },
 ];
 
-const modelPresets = [
-  { value: 'default', label: '默认', hint: 'CLI 默认模型' },
-  { value: 'best', label: 'Best', hint: '最佳可用模型' },
-  { value: 'sonnet', label: 'Sonnet', hint: 'sonnet' },
-  { value: 'opus', label: 'Opus', hint: 'opus' },
-  { value: 'haiku', label: 'Haiku', hint: 'haiku' },
-  { value: 'fable', label: 'Fable', hint: 'fable' },
-  { value: 'sonnet[1m]', label: 'Sonnet 1M', hint: '1M 上下文' },
-  { value: 'opus[1m]', label: 'Opus 1M', hint: '1M 上下文' },
-  { value: 'fable[1m]', label: 'Fable 1M', hint: '1M 上下文' },
-  { value: 'opusplan', label: 'Opus Plan', hint: '规划模式' },
-];
+interface ModelPreset {
+  value: string;
+  label: string;
+  hint: string;
+  detail?: string;
+  custom?: boolean;
+}
 
-const customModel = ref(props.state?.model ?? '');
+/**
+ * Every model tile is derived from settings.json:
+ * - "default" follows the top-level model;
+ * - one tile per ANTHROPIC_DEFAULT_<ALIAS>_MODEL mapping, labelled with its
+ *   _NAME (when present) and pointing at its _DESCRIPTION / model id;
+ * - ANTHROPIC_CUSTOM_MODEL_OPTION becomes its own tile.
+ * No alias names, targets or display names are hard-coded here.
+ */
+const modelPresets = computed<ModelPreset[]>(() => {
+  const models = props.appConfig?.models;
+  const configured = models?.configured || '';
+  const resolved = models?.resolved || '';
+  const defaultHint =
+    configured && resolved && resolved !== configured
+      ? `${configured} → ${resolved}`
+      : configured || resolved || t('跟随设置');
+  const presets: ModelPreset[] = [
+    {
+      value: 'default',
+      label: t('默认'),
+      hint: defaultHint,
+      detail: t('跟随 settings.json 的默认模型'),
+    },
+  ];
+  for (const entry of models?.aliasList ?? []) {
+    presets.push({
+      value: entry.alias,
+      label: entry.name || entry.alias,
+      hint: entry.name ? `${entry.alias} → ${entry.model}` : entry.model,
+      detail: entry.description || entry.model,
+    });
+  }
+  if (models?.custom) {
+    presets.push({
+      value: models.custom,
+      label: models.customName || models.custom,
+      hint: models.custom,
+      detail: models.customDescription || models.custom,
+      custom: true,
+    });
+  }
+  return presets;
+});
 
-const effortLevels: Array<{ value: EffortLevel; label: string; hint: string }> = [
-  { value: 'low', label: '低', hint: '低' },
-  { value: 'medium', label: '中', hint: '中' },
-  { value: 'high', label: '高', hint: '高' },
-  { value: 'xhigh', label: '很高', hint: '很高' },
-  { value: 'max', label: 'Max', hint: '最高（默认）' },
-];
+/** Resolve a raw model id / alias to the display name configured in settings.json. */
+function modelDisplayName(raw: string | undefined): string {
+  return resolveModelName(props.appConfig?.models, raw) || t('默认模型');
+}
+
+const customModel = ref(props.state?.modelOverride ?? '');
+
+/** “默认” is active only while the session has no explicit user selection. */
+function presetActive(value: string): boolean {
+  const override = props.state?.modelOverride;
+  if (value === 'default') return !override;
+  return !!override && override === value;
+}
+
+const effortLevels: EffortLevel[] = ['low', 'medium', 'high', 'xhigh', 'max'];
+
+function effortHint(level: EffortLevel): string {
+  return level === 'max' ? t('最高（默认）') : effortLabel(level);
+}
+
+const MCP_SCOPE_LABELS: Record<string, string> = {
+  user: '用户',
+  project: '项目',
+  local: '本地',
+  claudeai: 'Claude.ai',
+  managed: '托管',
+  enterprise: '企业',
+  dynamic: '动态',
+  plugin: '插件',
+  sdk: 'SDK',
+  agent: '子代理',
+};
+
+/** MCP config scopes arrive as raw English tokens; keep them readable in Chinese. */
+function mcpScopeLabel(value: string | undefined): string {
+  if (!value) return '';
+  if (locale.value === 'en') return value;
+  return MCP_SCOPE_LABELS[value] ?? value;
+}
+
+const CONTEXT_CATEGORY_LABELS: Record<string, string> = {
+  system_prompt: '系统提示词',
+  system_tools: '系统工具',
+  mcp_tools: 'MCP 工具',
+  mcp_instructions: 'MCP 说明',
+  mcp_tools_deferred: 'MCP 工具（延迟加载）',
+  system_tools_deferred: '系统工具（延迟加载）',
+  custom_agents: '自定义子代理',
+  memory_files: '记忆文件',
+  skills: '技能',
+  messages: '消息',
+  autocompact_buffer: '自动压缩预留',
+  compact_buffer: '压缩预留',
+  free_space: '剩余空间',
+};
+
+/** Context-usage rows carry a stable id; the English name is only a fallback. */
+function contextCategoryLabel(category: { id?: string; name: string }): string {
+  const key = category.id ? CONTEXT_CATEGORY_LABELS[category.id] : undefined;
+  return key ? t(key) : category.name;
+}
 
 const cacheHitPercent = computed(() => {
   const usage = props.state?.usage;
@@ -173,7 +264,7 @@ function categoryWidth(tokens: number | undefined): string {
         <template v-if="tab === 'model'">
           <div class="popover-current">
             <span class="mini-label">{{ t('当前模型') }}</span>
-            <code>{{ state?.model || appConfig?.models.configured || appConfig?.models.resolved || t('默认模型') }}</code>
+            <code :title="state?.model || appConfig?.models.configured || ''">{{ modelDisplayName(state?.model || appConfig?.models.configured || appConfig?.models.resolved) }}</code>
           </div>
           <p v-if="appConfig?.models.configured" class="popover-note">
             {{ t('设置：{model}', { model: appConfig.models.configured }) }}
@@ -186,17 +277,13 @@ function categoryWidth(tokens: number | undefined): string {
               v-for="preset in modelPresets"
               :key="preset.value"
               class="model-option"
-              :class="{
-                active:
-                  preset.value === 'default'
-                    ? !state?.model
-                    : state?.model === preset.value,
-              }"
+              :class="{ active: presetActive(preset.value), custom: preset.custom }"
               :disabled="modelBusy"
+              :title="preset.detail"
               @click="emit('apply-model', preset.value)"
             >
-              <span>{{ t(preset.label) }}</span>
-              <small>{{ t(preset.hint) }}</small>
+              <span>{{ preset.label }}</span>
+              <small>{{ preset.hint }}</small>
             </button>
           </div>
           <label class="popover-field">
@@ -214,27 +301,27 @@ function categoryWidth(tokens: number | undefined): string {
             {{ t('应用模型') }}
           </button>
           <p class="popover-note">
-            {{ t('模型别名由 Claude Code CLI 解释；可用 sonnet / opus / haiku / fable / best / 1M 变体 / opusplan，或填写完整模型 ID。') }}
+            {{ t('模型选项来自 settings.json：ANTHROPIC_DEFAULT_*_MODEL 及其 _NAME / _DESCRIPTION、ANTHROPIC_CUSTOM_MODEL_OPTION；也可填写完整模型 ID 或其他别名。修改 settings.json 后刷新页面即可生效。') }}
           </p>
           <div class="popover-sep" />
           <span class="mini-label">{{ t('推理强度') }}</span>
           <div class="effort-list">
             <button
               v-for="level in effortLevels"
-              :key="level.value"
+              :key="level"
               class="effort-option"
-              :class="{ active: state?.effort === level.value }"
+              :class="{ active: state?.effort === level }"
               :disabled="modelBusy"
-              :title="t(level.hint)"
-              @click="emit('apply-effort', level.value)"
+              :title="effortHint(level)"
+              @click="emit('apply-effort', level)"
             >
-              {{ t(level.label) }}
+              {{ effortLabel(level) }}
             </button>
           </div>
           <p class="popover-note">
-            {{ t('仅对支持 effort 的模型生效；Max 只作用于当前会话，不写入 settings。') }}
+            {{ t('仅对支持推理强度的模型生效；最高只作用于当前会话，不写入设置文件。') }}
             <template v-if="appConfig?.defaultEffort">
-              {{ t('服务端默认：{level}', { level: appConfig.defaultEffort }) }}
+              {{ t('服务端默认：{level}', { level: effortLabel(appConfig.defaultEffort) }) }}
             </template>
           </p>
         </template>
@@ -276,7 +363,7 @@ function categoryWidth(tokens: number | undefined): string {
                   <span class="status-dot" :class="mcpTone(server.status)" />
                   <span class="mcp-name" :title="server.name">{{ server.name }}</span>
                   <span class="mcp-status">{{ mcpStatusLabel(server.status) }}</span>
-                  <span v-if="server.scope || server.source" class="mcp-scope">{{ server.scope || server.source }}</span>
+                  <span v-if="server.scope || server.source" class="mcp-scope">{{ mcpScopeLabel(server.scope || server.source) }}</span>
                 </div>
                 <div class="mcp-meta">
                   <span v-if="server.serverName">
@@ -423,7 +510,7 @@ function categoryWidth(tokens: number | undefined): string {
             </div>
             <div v-if="state.contextUsage.categories?.length" class="context-cats">
               <div v-for="category in state.contextUsage.categories" :key="category.name" class="context-cat">
-                <span class="context-cat-name">{{ category.name }}</span>
+                <span class="context-cat-name">{{ contextCategoryLabel(category) }}</span>
                 <span class="context-cat-bar"><span :style="{ width: categoryWidth(category.tokens) }" /></span>
                 <span class="context-cat-value">{{ formatTokens(category.tokens) }}</span>
               </div>

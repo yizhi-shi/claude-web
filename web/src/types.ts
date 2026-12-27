@@ -197,6 +197,8 @@ export interface SessionRuntimeState {
   cwd: string;
   title?: string;
   model?: string;
+  /** The user's explicit selection; absent means "follow the settings default". */
+  modelOverride?: string;
   permissionMode: PermissionMode;
   status: RuntimeStatus;
   statusDetail?: string;
@@ -394,8 +396,11 @@ export interface AppConfig {
     resolved: string;
     envModel: string;
     source: 'local' | 'project' | 'user' | 'env' | 'none';
+    aliases: Record<string, string>;
+    aliasList: { alias: string; model: string; name: string; description: string }[];
     custom: string;
     customName: string;
+    customDescription: string;
     baseUrl: string;
   };
   defaultPermissionMode: PermissionMode;

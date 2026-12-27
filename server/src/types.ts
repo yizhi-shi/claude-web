@@ -131,6 +131,8 @@ export interface SessionRuntimeState {
   cwd: string;
   title?: string;
   model?: string;
+  /** The user's explicit selection; absent means "follow the settings default". */
+  modelOverride?: string;
   permissionMode: PermissionMode;
   status: RuntimeStatus;
   statusDetail?: string;

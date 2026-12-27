@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.17.5 — 2026-12-28
+
+- Voice dictation now shows a Gemini/ChatGPT-style capture bar in the composer while recording: a live 16-bar waveform driven by the microphone spectrum (live sessions reuse the existing audio context analyser; whole-utterance recordings get one on the same stream; browser `SpeechRecognition` falls back to a synthetic pulse), a “正在录音” label, a running timer, and a square stop button that ends dictation and writes the final transcript into the composer. The other four tool buttons and the keyboard hint hide while recording, and the stop button sits next to Send.
+- After stopping, the capture bar switches to a spinner + “处理中” until the final transcript arrives; the square button becomes an × that cancels immediately. Escape cancels dictation from the composer, and a microphone that stays silent for 4 seconds turns the label into a red “没有检测到声音” hint.
+- Added the `stopSquare` icon and localized the new strings (zh/en). Updated `docs/VOICE-ASR.md`, `docs/UI-DESIGN.md` and both READMEs.
+- Updated `.smoke/voice-ui-stop-test.mjs`: it now generates its own fake WAV and asserts the capture bar, 16 waveform bars that react to audio, the timer and recording label, the square stop button, stop/settle and send-cancel flows, saving `.smoke/voice-recording.png`.
+
+## 0.17.4 — 2026-12-23
+
+- The model panel is now generated entirely from settings.json: every `ANTHROPIC_DEFAULT_<ALIAS>_MODEL` mapping becomes a tile whose label is its `_NAME` (or the alias) and whose hint/tooltip is its target and `_DESCRIPTION`; `ANTHROPIC_CUSTOM_MODEL_OPTION` becomes its own tile. No alias names, targets or display names are hard-coded, and the fixed Sonnet/Opus/Haiku/Fable/1M preset list is gone. New-session model suggestions use the same list.
+- `/api/config` exposes `models.aliasList` (alias, model, name, description) alongside the `aliases` map, plus `customDescription`. The current-model display and chat header chip resolve raw ids/aliases to the display name from settings.json (`resolveModelName`).
+- Runtime state now carries `modelOverride`, so the panel highlights “默认” only while the session follows the settings default, and the custom ID field stays empty until the user picks a model.
+- Unit tests and `.smoke/model-settings-ui-test.mjs` cover the dynamic alias table, display names, descriptions, the custom tile and the default highlight.
+
+## 0.17.3 — 2026-12-18
+
+- Localized the reasoning-effort selector: the top level now shows “最高” (English “Max”) instead of a bare “Max” next to 低/中/高/很高. The hint, the note under the selector, the “服务端默认” line and the switch toast all use the localized label instead of raw enum values (`max` / `xhigh`).
+- Localized other raw English values that leaked into the Chinese UI: context-usage category names in the status tab (mapped from stable SDK ids with the original name as fallback), MCP server scope/source badges in the extensions tab, and the task drawer token count.
+- Updated `.smoke/phase-b-ui-test.mjs` to expect the localized “最高” effort label.
+
 ## 0.17.2 — 2026-12-15
 
 - Runtime state now reports the resolved default model (for example `deepseek-last`) after selecting the settings default, instead of leaving `state.model` empty until CLI init. The chat header and API clients consistently see the settings default.
