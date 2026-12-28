@@ -555,6 +555,7 @@ function closeFind(): void {
   findOpen.value = false;
   findQuery.value = '';
   findMatches.value = [];
+  void nextTick(() => textareaRef.value?.focus());
 }
 
 function jumpPrompt(direction: 1 | -1): void {
@@ -1297,6 +1298,7 @@ function onFilePicked(event: Event): void {
   const files = Array.from(input.files ?? []);
   input.value = '';
   void addFiles(files);
+  void nextTick(() => textareaRef.value?.focus());
 }
 
 function onPaste(event: ClipboardEvent): void {
@@ -1468,6 +1470,8 @@ async function send(): Promise<void> {
     resizeComposer();
     stickToBottom.value = true;
     scrollToBottom(true);
+    // Clicking Send moves focus to the button; keep typing ready right away.
+    void nextTick(() => textareaRef.value?.focus());
   } catch (err) {
     toast(err instanceof ApiError ? translateServerMessage(err.message) : t('发送失败'), 'error');
   } finally {
@@ -1950,7 +1954,9 @@ function onKeydown(event: KeyboardEvent): void {
     void interrupt();
     return;
   }
-  if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+  if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && event.keyCode !== 229) {
+    // Touch keyboards use Enter for a newline; the Send button sends.
+    if (prefersTapToSend()) return;
     event.preventDefault();
     void send();
   }
@@ -1982,6 +1988,18 @@ const composerPlaceholder = computed(() =>
     ? t('正在听写…')
     : t('给 Claude 一个任务，输入 / 命令、@ 文件，或粘贴/拖入附件…'),
 );
+const composerHint = computed(() => {
+  if (voiceActive.value) return t('正在听写 · Enter 发送 · Esc 取消');
+  if (running.value) return t('Enter 发送 · Shift+Enter 换行 · Esc 停止');
+  return t('Enter 发送 · Shift+Enter 换行');
+});
+// Touch keyboards get a newline on Enter; the Send button sends instead.
+const coarsePointer =
+  typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
+
+function prefersTapToSend(): boolean {
+  return typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
+}
 
 function onVoiceStart(): void {
   voiceActive.value = true;
@@ -2407,6 +2425,7 @@ onUnmounted(() => {
             class="composer-input"
             rows="1"
             :placeholder="composerPlaceholder"
+            :enterkeyhint="coarsePointer ? 'enter' : 'send'"
             spellcheck="false"
             @input="onInput"
             @keydown="onKeydown"
@@ -2446,9 +2465,7 @@ onUnmounted(() => {
                 @end="onVoiceEnd"
               />
             </div>
-            <span class="composer-hint">
-              {{ voiceActive ? t('正在听写 · Enter 发送 · Esc 取消') : t('Enter 发送 · Shift+Enter 换行 · Esc 停止') }}
-            </span>
+            <span class="composer-hint">{{ composerHint }}</span>
             <span class="composer-spacer" />
             <span v-if="running && !stopping" class="queue-hint">{{ t('消息会追加到当前会话') }}</span>
             <button

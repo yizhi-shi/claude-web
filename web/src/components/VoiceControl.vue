@@ -233,6 +233,41 @@ function micBlockedReason(): string | null {
   return null;
 }
 
+/**
+ * Map microphone acquisition failures to readable messages instead of leaking
+ * raw browser text such as "Requested device not found".
+ */
+function micErrorMessage(error: unknown): string {
+  const name = error instanceof Error ? error.name : '';
+  if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
+    return t('没有检测到可用的麦克风，请连接麦克风或检查系统声音输入设备');
+  }
+  if (name === 'NotAllowedError' || name === 'SecurityError' || name === 'PermissionDeniedError') {
+    return t('麦克风权限被拒绝，请在浏览器设置中允许后重试');
+  }
+  if (name === 'NotReadableError' || name === 'TrackStartError') {
+    return t('麦克风被其他程序占用或无法读取，请关闭占用后重试');
+  }
+  if (name === 'OverconstrainedError') {
+    return t('麦克风不支持所需的录音参数，请更换设备后重试');
+  }
+  if (name === 'AbortError') {
+    return t('麦克风启动被中断，请重试');
+  }
+  return '';
+}
+
+/** True when the browser lists devices but none of them is an audio input. */
+async function noAudioInputDevice(): Promise<boolean> {
+  if (!navigator.mediaDevices?.enumerateDevices) return false;
+  try {
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    return devices.length > 0 && !devices.some((device) => device.kind === 'audioinput');
+  } catch {
+    return false;
+  }
+}
+
 async function transcribeBlob(blob: Blob): Promise<void> {
   const token = ++transcribeToken;
   if (blob.size < 800) {
@@ -321,13 +356,7 @@ async function startSegment(): Promise<void> {
     stream = null;
     recorder = null;
     recording.value = false;
-    toast(
-      err instanceof Error && err.name === 'NotAllowedError'
-        ? t('麦克风权限被拒绝，请在浏览器设置中允许')
-        : t('无法打开麦克风'),
-      'error',
-      4200,
-    );
+    toast(micErrorMessage(err) || t('无法打开麦克风'), 'error', 4200);
   } finally {
     starting.value = false;
   }
@@ -600,7 +629,8 @@ async function startLive(): Promise<void> {
     // The user may have cancelled while the provider was still handshaking.
     if (!disposed && liveSocket === socket) {
       toast(
-        error instanceof Error ? error.message : t('无法启动实时语音识别'),
+        micErrorMessage(error) ||
+          (error instanceof Error ? error.message : t('无法启动实时语音识别')),
         'error',
         4200,
       );
@@ -762,6 +792,10 @@ async function toggleDictation(): Promise<void> {
   }
   if (!configured.value) {
     toast(t('语音识别尚未配置：请到 设置 → 语音识别 启用一个渠道'), 'info', 4800);
+    return;
+  }
+  if (activeProvider.value !== 'browser' && (await noAudioInputDevice())) {
+    toast(t('没有检测到可用的麦克风，请连接麦克风或检查系统声音输入设备'), 'error', 4200);
     return;
   }
   if (liveEnabled.value) {

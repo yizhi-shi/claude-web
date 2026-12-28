@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.17.7 — 2026-12-28
+
+- Fixed the voice button showing the browser's raw “Requested device not found” error. `getUserMedia` failures are now mapped to readable localized messages (missing device, permission denied, device busy/unreadable, unsupported settings, aborted); a device pre-check via `enumerateDevices()` reports “没有检测到可用的麦克风…” without triggering a permission prompt when the browser lists no audio input.
+- Composer interaction polish: the hint now adapts to state (`Enter 发送 · Shift+Enter 换行` when idle, adds `· Esc 停止` while a turn runs, dictation hint while recording); touch keyboards use Enter for a newline and send via the Send button (`enterkeyhint` follows); Enter during IME composition (`isComposing` / keyCode 229) never sends; focus returns to the composer after sending, picking files and closing the find bar; mobile spacing between the stop and Send buttons is 8 px.
+- Tests: `.smoke/voice-ui-stop-test.mjs` covers the no-device pre-check and `NotFoundError` message mapping; `.smoke/phase-b-ui-test.mjs` covers composer hint, `enterkeyhint`, send disabled/enabled state, focus return, and touch Enter newline behaviour.
+
 ## 0.17.6 — 2026-12-28
 
 - Review-driven polish for the voice capture bar and composer:
